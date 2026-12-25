@@ -1,0 +1,146 @@
+@page "/activiteiten/{Id:guid}"
+@inject RunnersData Data
+@inject Device Device
+@inject NavigationManager Navigation
+
+<PageTitle>@(_activity?.Title ?? "Activiteit") – Runners App</PageTitle>
+
+@if (_activity is { } activity)
+{
+    <div class="page">
+        <div>
+            <h1 tabindex="-1">@activity.Title</h1>
+            <p class="muted">@Dutch.DateTime(activity.StartedAt) · @activity.Type.Name()</p>
+        </div>
+        @if (_records.Count > 0)
+        {
+            <p class="message">🏅 Persoonlijk record op @string.Join(", ", _records.Select(r => r.Distance.Name))</p>
+        }
+        <section class="card">
+            <dl class="tiles">
+                <div><dt>Afstand</dt><dd>@Dutch.Kilometers(activity.DistanceMeters)</dd></div>
+                <div><dt>Tijd</dt><dd>@Dutch.Duration(activity.Duration)</dd></div>
+                <div><dt>Tempo</dt><dd>@Dutch.Pace(activity.Pace)</dd></div>
+                @if (activity.ElevationGainMeters >= 1)
+                {
+                    <div><dt>Hoogtemeters</dt><dd>@Dutch.Meters(activity.ElevationGainMeters)</dd></div>
+                }
+                @if (activity.Elapsed is { } elapsed && elapsed - activity.Duration > TimeSpan.FromSeconds(30))
+                {
+                    <div><dt>Met pauzes</dt><dd>@Dutch.Duration(elapsed)</dd></div>
+                }
+            </dl>
+        </section>
+        @if (_track is not null)
+        {
+            <RouteMap Track="_track" Label="@($"Kaart van {activity.Title}")" />
+        }
+        @if (activity.Notes is { Length: > 0 } notes)
+        {
+            <p class="notes">@notes</p>
+        }
+        @if (activity.BestEfforts.Count > 0)
+        {
+            <section class="card stack">
+                <h2>Snelste tijden in deze loop</h2>
+                <table>
+                    <thead><tr><th scope="col">Afstand</th><th scope="col">Tijd</th><th scope="col">Tempo</th></tr></thead>
+                    <tbody>
+                        @foreach (var effort in activity.BestEfforts)
+                        {
+                            if (RaceDistance.Find(effort.DistanceKey) is { } distance)
+                            {
+                                <tr><td>@distance.Name</td><td>@Dutch.Duration(effort.Duration)</td><td>@Dutch.Pace(Paces.PerKilometer(distance.Meters, effort.Duration))</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+        @if (_splits.Count > 1)
+        {
+            <section class="card stack">
+                <h2>Per kilometer</h2>
+                <table>
+                    <thead><tr><th scope="col">Km</th><th scope="col">Tempo</th><th scope="col">Hoogte</th></tr></thead>
+                    <tbody>
+                        @foreach (var split in _splits)
+                        {
+                            <tr>
+                                <td>@(split.DistanceMeters < 999 ? Dutch.KilometerValue(((split.Number - 1) * 1000) + split.DistanceMeters) : Dutch.Number(split.Number))</td>
+                                <td>@Dutch.Pace(split.Pace)</td>
+                                <td>@(split.ElevationChange is { } change ? $"{(change >= 0.5 ? "+" : "")}{Dutch.Number(change)} m" : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+        <SharePanel Card="_card!" CardWithRoute="_cardWithRoute" />
+        @if (_track is not null)
+        {
+            <SiteUpload Name="@activity.Title" Track="_track" />
+        }
+        <div class="row">
+            <a class="button quiet" href="activiteiten/@activity.Id/bewerken">Bewerken</a>
+            @if (_track is not null)
+            {
+                <button class="button quiet" type="button" @onclick="SaveAsRouteAsync">Bewaar als route</button>
+            }
+            <button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button>
+        </div>
+    </div>
+}
+else if (_loaded)
+{
+    <div class="page">
+        <h1 tabindex="-1">Activiteit niet gevonden</h1>
+        <p>Deze activiteit staat niet op dit apparaat. <a href="activiteiten">Alle activiteiten</a></p>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool _loaded;
+    private Activity? _activity;
+    private Track? _track;
+    private ShareCard? _card;
+    private ShareCard? _cardWithRoute;
+    private IReadOnlyList<Split> _splits = [];
+    private List<PersonalRecord> _records = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var activity = await Data.GetActivityAsync(Id);
+        if (activity is not null)
+        {
+            _track = activity.HasTrack ? await Data.GetTrackAsync(Id) : null;
+            _splits = _track?.Splits() ?? [];
+            _records = [.. Statistics.Records(await Data.GetActivitiesAsync()).Where(r => r.Activity.Id == Id)];
+            _card = ShareCard.ForActivity(activity, route: null);
+            _cardWithRoute = _track is null ? null : ShareCard.ForActivity(activity, _track);
+        }
+
+        _activity = activity;
+        _loaded = true;
+    }
+
+    private async Task SaveAsRouteAsync()
+    {
+        var track = new Track(_track!.Points.Select(p => p with { Time = null }));
+        var route = SavedRouteFactory.Create(_activity!.Title, track, link: null);
+        await Data.SaveRouteAsync(route, track);
+        Navigation.NavigateTo($"routes/{route.Id}");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Device.ConfirmAsync($"'{_activity!.Title}' definitief verwijderen?"))
+        {
+            await Data.DeleteActivityAsync(Id);
+            Navigation.NavigateTo("activiteiten");
+        }
+    }
+}

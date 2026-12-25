@@ -1,0 +1,114 @@
+@page "/instellingen"
+@inject RunnersData Data
+@inject Device Device
+
+<PageTitle>Instellingen – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Instellingen</h1>
+    @if (_message is not null)
+    {
+        <p class="message" role="status">@_message</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="message error" role="alert">@_error</p>
+    }
+    <section class="card stack">
+        <h2>Back-up</h2>
+        <p>Je gegevens staan alleen in deze browser. Wis je de browsergegevens of raak je je telefoon kwijt, dan zijn ze weg. Bewaar daarom af en toe een back-up.</p>
+        <div class="row"><button class="button" type="button" @onclick="ExportAsync">Back-up downloaden</button></div>
+        <label class="field">
+            <span>Back-up terugzetten</span>
+            <InputFile OnChange="ImportAsync" accept=".json,application/json" />
+        </label>
+        <p class="muted small">Terugzetten voegt toe aan wat er al staat. Zo neem je je gegevens ook mee naar een ander apparaat.</p>
+    </section>
+    <section class="card stack">
+        <h2>Kaart</h2>
+        <label class="check">
+            <input type="checkbox" checked="@_settings.ShowMapTiles" @onchange="SetTilesAsync" />
+            <span>Kaartachtergrond tonen<br /><span class="muted small">Haalt kaartbeelden op bij PDOK (Kadaster), alleen in Nederland en met internet. PDOK kan dan zien welk gebied je bekijkt. Zonder achtergrond zie je alleen de lijn.</span></span>
+        </label>
+    </section>
+    <section class="card stack">
+        <h2>Installeren</h2>
+        <p>Zet de app op je beginscherm, dan opent hij ook zonder internet als gewone app. iPhone: tik in Safari op Deel en dan op Zet op beginscherm. Android: open het menu van Chrome en kies App installeren.</p>
+        <p class="muted small">@(_persistent ? "Deze browser bewaart je gegevens blijvend." : "Deze browser mag je gegevens opruimen als de opslag volloopt. Installeren helpt, en een back-up ook.")</p>
+    </section>
+    <section class="card stack">
+        <h2>Alles wissen</h2>
+        <p>Verwijdert alle activiteiten, routes en instellingen van dit apparaat.</p>
+        <div class="row"><button class="button danger" type="button" @onclick="ClearAsync">Alles wissen</button></div>
+    </section>
+</div>
+
+@code {
+    private const long MaxBackupSize = 250 * 1024 * 1024;
+
+    private AppSettings _settings = new();
+    private bool _persistent;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await Data.GetSettingsAsync();
+        _persistent = await Data.PersistAsync();
+    }
+
+    private Task ExportAsync() => RunAsync(async () =>
+    {
+        var backup = await Data.ExportAsync();
+        await Device.DownloadAsync(
+            $"runners-app-{Data.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.json",
+            "application/json",
+            backup.ToJson());
+        return $"Back-up gemaakt met {backup.Activities.Count} activiteiten en {backup.Routes.Count} routes.";
+    });
+
+    private Task ImportAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        using var reader = new StreamReader(e.File.OpenReadStream(MaxBackupSize));
+        var backup = Backup.Parse(await reader.ReadToEndAsync());
+        await Data.ImportAsync(backup);
+        return $"{backup.Activities.Count} activiteiten en {backup.Routes.Count} routes teruggezet.";
+    });
+
+    private Task SetTilesAsync(ChangeEventArgs e) => RunAsync(async () =>
+    {
+        _settings = _settings with { ShowMapTiles = e.Value is true };
+        await Data.SaveSettingsAsync(_settings);
+        return null;
+    });
+
+    private async Task ClearAsync()
+    {
+        if (await Device.ConfirmAsync("Alle activiteiten, routes en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
+        {
+            await RunAsync(async () =>
+            {
+                await Data.ClearAsync();
+                _settings = new AppSettings();
+                return "Alles is gewist.";
+            });
+        }
+    }
+
+    private async Task RunAsync(Func<Task<string?>> action)
+    {
+        (_message, _error) = (null, null);
+        try
+        {
+            _message = await action();
+        }
+        catch (Exception e) when (e is StorageException or FormatException)
+        {
+            _error = e.Message;
+        }
+        catch (IOException)
+        {
+            _error = "Dit bestand is te groot of niet leesbaar.";
+        }
+    }
+}

@@ -1,0 +1,27 @@
+@inject Device Device
+
+<section class="card stack">
+    <h2>Naar een routesite of horloge</h2>
+    <ol class="steps">
+        <li><button class="button quiet" type="button" @onclick="DownloadAsync">GPX downloaden</button></li>
+        <li>
+            Open de uploadpagina en kies het bestand:
+            <ul>
+                @foreach (var site in RouteSite.All)
+                {
+                    <li><a href="@site.UploadUrl" target="_blank" rel="noopener noreferrer">@site.Name</a>. <span class="muted">@site.UploadHelp</span></li>
+                }
+            </ul>
+        </li>
+    </ol>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public required string Name { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Track Track { get; set; }
+
+    private Task DownloadAsync() => Device.DownloadAsync(FileNames.From(Name, "gpx"), "application/gpx+xml", Gpx.Write(Name, Track));
+}

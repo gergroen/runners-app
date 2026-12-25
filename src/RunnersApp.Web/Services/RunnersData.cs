@@ -1,0 +1,102 @@
+using RunnersApp.Core.Activities;
+using RunnersApp.Core.Routes;
+using RunnersApp.Core.Storage;
+using RunnersApp.Core.Tracks;
+
+namespace RunnersApp.Web.Services;
+
+public sealed class RunnersData(LocalStore store, TimeProvider time)
+{
+    private const string Activities = "activities";
+    private const string Routes = "routes";
+    private const string Tracks = "tracks";
+    private const string Settings = "settings";
+    private const string SettingsKey = "app";
+    private const string DraftKey = "recording";
+
+    private static readonly RunnersJsonContext Json = RunnersJsonContext.Default;
+
+    public DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    public async Task<IReadOnlyList<Activity>> GetActivitiesAsync() =>
+        [.. (await store.GetAllAsync(Activities, Json.Activity)).OrderByDescending(a => a.StartedAt)];
+
+    public Task<Activity?> GetActivityAsync(Guid id) => store.GetAsync(Activities, id.ToString(), Json.Activity);
+
+    public Task SaveActivityAsync(Activity activity, Track? track = null) =>
+        store.WriteAsync(WithTrack(StoreChange.Put(Activities, activity.Id.ToString(), activity, Json.Activity), activity.Id, track));
+
+    /// <summary>Bewaart de opname en ruimt in dezelfde stap het concept op, zodat er nooit iets tussenuit valt.</summary>
+    public Task SaveRecordingAsync(Activity activity, Track track) =>
+        store.WriteAsync(
+        [
+            .. WithTrack(StoreChange.Put(Activities, activity.Id.ToString(), activity, Json.Activity), activity.Id, track),
+            StoreChange.Delete(Settings, DraftKey),
+        ]);
+
+    public Task DeleteActivityAsync(Guid id) =>
+        store.WriteAsync(StoreChange.Delete(Activities, id.ToString()), StoreChange.Delete(Tracks, id.ToString()));
+
+    public async Task<IReadOnlyList<SavedRoute>> GetRoutesAsync() =>
+        [.. (await store.GetAllAsync(Routes, Json.SavedRoute)).OrderByDescending(r => r.CreatedAt)];
+
+    public Task<SavedRoute?> GetRouteAsync(Guid id) => store.GetAsync(Routes, id.ToString(), Json.SavedRoute);
+
+    public Task SaveRouteAsync(SavedRoute route, Track? track = null) =>
+        store.WriteAsync(WithTrack(StoreChange.Put(Routes, route.Id.ToString(), route, Json.SavedRoute), route.Id, track));
+
+    public Task DeleteRouteAsync(Guid id) =>
+        store.WriteAsync(StoreChange.Delete(Routes, id.ToString()), StoreChange.Delete(Tracks, id.ToString()));
+
+    public async Task<Track?> GetTrackAsync(Guid id) =>
+        await store.GetTextAsync(Tracks, id.ToString()) is { } text ? TrackCodec.Decode(text) : null;
+
+    public async Task<AppSettings> GetSettingsAsync() =>
+        await store.GetAsync(Settings, SettingsKey, Json.AppSettings) ?? new AppSettings();
+
+    public Task SaveSettingsAsync(AppSettings settings) =>
+        store.WriteAsync(StoreChange.Put(Settings, SettingsKey, settings, Json.AppSettings));
+
+    public Task<RecordingDraft?> GetDraftAsync() => store.GetAsync(Settings, DraftKey, Json.RecordingDraft);
+
+    public Task SaveDraftAsync(Track track, TimeSpan active) =>
+        store.WriteAsync(StoreChange.Put(
+            Settings,
+            DraftKey,
+            new RecordingDraft(TrackCodec.Encode(track), active, time.GetLocalNow()),
+            Json.RecordingDraft));
+
+    public Task DeleteDraftAsync() => store.WriteAsync(StoreChange.Delete(Settings, DraftKey));
+
+    public async Task<Backup> ExportAsync()
+    {
+        var activities = await GetActivitiesAsync();
+        var routes = await GetRoutesAsync();
+        var tracks = new Dictionary<Guid, string>();
+        foreach (var id in activities.Where(a => a.HasTrack).Select(a => a.Id).Concat(routes.Where(r => r.HasTrack).Select(r => r.Id)))
+        {
+            if (await store.GetTextAsync(Tracks, id.ToString()) is { } text)
+            {
+                tracks[id] = text;
+            }
+        }
+
+        return new Backup { ExportedAt = time.GetLocalNow(), Activities = activities, Routes = routes, Tracks = tracks };
+    }
+
+    /// <summary>Voegt een back-up samen met wat er al staat; hetzelfde item wordt overschreven, de rest blijft.</summary>
+    public Task ImportAsync(Backup backup) =>
+        store.WriteAsync(
+        [
+            .. backup.Activities.Select(a => StoreChange.Put(Activities, a.Id.ToString(), a, Json.Activity)),
+            .. backup.Routes.Select(r => StoreChange.Put(Routes, r.Id.ToString(), r, Json.SavedRoute)),
+            .. backup.Tracks.Select(t => new StoreChange(Tracks, t.Key.ToString(), t.Value)),
+        ]);
+
+    public Task ClearAsync() => store.ClearAsync();
+
+    public Task<bool> PersistAsync() => store.PersistAsync();
+
+    private static StoreChange[] WithTrack(StoreChange item, Guid id, Track? track) =>
+        track is null ? [item] : [item, new StoreChange(Tracks, id.ToString(), TrackCodec.Encode(track))];
+}

@@ -1,0 +1,51 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject RecordingSession Session
+@inject NavigationManager Navigation
+
+<header class="top">
+    <a class="brand" href=""><img src="icon.svg" alt="" width="30" height="30" />Runners App</a>
+    <a class="settings" href="instellingen" aria-label="Instellingen en back-up">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
+    </a>
+</header>
+
+<main>
+    @if (Session.IsActive && !OnRecordPage)
+    {
+        <p class="message"><a href="opnemen">Je opname is nog bezig. Terug naar de opname</a></p>
+    }
+    <ErrorBoundary @ref="_errors">
+        <ChildContent>@Body</ChildContent>
+        <ErrorContent Context="error">
+            <div class="page">
+                <h1 tabindex="-1">Dat ging niet goed</h1>
+                <p class="message error" role="alert">@(error is StorageException ? error.Message : "Er is een onverwachte fout opgetreden.")</p>
+                <p><a class="button" href="">Naar het overzicht</a></p>
+            </div>
+        </ErrorContent>
+    </ErrorBoundary>
+</main>
+
+<nav class="tabs" aria-label="Hoofdmenu">
+    <NavLink href="" Match="NavLinkMatch.All"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z" /></svg>Overzicht</NavLink>
+    <NavLink href="activiteiten"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0" /></svg>Activiteiten</NavLink>
+    <NavLink href="opnemen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg>Opnemen</NavLink>
+    <NavLink href="routes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" /></svg>Routes</NavLink>
+    <NavLink href="statistieken"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11" /></svg>Statistieken</NavLink>
+</nav>
+
+@code {
+    private ErrorBoundary? _errors;
+
+    private bool OnRecordPage => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("opnemen", StringComparison.Ordinal);
+
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    // Na een fout moet een andere pagina gewoon weer werken.
+    protected override void OnParametersSet() => _errors?.Recover();
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+}

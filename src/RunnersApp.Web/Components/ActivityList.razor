@@ -1,0 +1,18 @@
+<ul class="list">
+    @foreach (var activity in Activities)
+    {
+        <li @key="activity.Id">
+            <a class="item" href="activiteiten/@activity.Id">
+                <strong>@activity.Title</strong>
+                <strong>@Dutch.Kilometers(activity.DistanceMeters)</strong>
+                <span class="muted small">@Dutch.Date(activity.Date) · @activity.Type.Name()</span>
+                <span class="muted small">@Dutch.Duration(activity.Duration) · @Dutch.Pace(activity.Pace)</span>
+            </a>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public required IEnumerable<Activity> Activities { get; set; }
+}

@@ -1,0 +1,36 @@
+@page "/activiteiten"
+@inject RunnersData Data
+
+<PageTitle>Activiteiten – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Activiteiten</h1>
+    <div class="row">
+        <a class="button" href="importeren">GPX importeren</a>
+        <a class="button quiet" href="activiteiten/nieuw">Zelf invoeren</a>
+    </div>
+    @if (_months is { Count: 0 })
+    {
+        <p class="muted">Nog geen activiteiten.</p>
+    }
+    else if (_months is not null)
+    {
+        @foreach (var month in _months)
+        {
+            <section class="stack" @key="month.Key">
+                <div class="row between">
+                    <h2>@Dutch.Month(month.Key)</h2>
+                    <span class="muted small">@Dutch.Kilometers(month.Sum(a => a.DistanceMeters), 1)</span>
+                </div>
+                <ActivityList Activities="month" />
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private List<IGrouping<DateOnly, Activity>>? _months;
+
+    protected override async Task OnInitializedAsync() =>
+        _months = [.. (await Data.GetActivitiesAsync()).GroupBy(a => Statistics.StartOf(a.Date, PeriodKind.Month))];
+}

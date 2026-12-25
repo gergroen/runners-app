@@ -1,0 +1,35 @@
+{
+  "name": "Runners App",
+  "short_name": "Runners",
+  "description": "Gratis hardloopapp: activiteiten, routes en records, alleen op je eigen apparaat.",
+  "lang": "nl",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9f9f9",
+  "theme_color": "#0e3d7e",
+  "categories": ["fitness", "health", "sports"],
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Loop opnemen", "url": "opnemen" },
+    { "name": "GPX importeren", "url": "importeren" }
+  ],
+  "share_target": {
+    "action": "ontvangen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        { "name": "gpx", "accept": ["application/gpx+xml", "application/xml", "text/xml", "application/octet-stream", ".gpx"] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,99 @@
+@page "/statistieken"
+@inject RunnersData Data
+
+<PageTitle>Statistieken – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Statistieken</h1>
+    @if (_activities is not null)
+    {
+        <div class="segments" role="group" aria-label="Periode">
+            @foreach (var (kind, name) in Kinds)
+            {
+                <button type="button" aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => Show(kind)">@name</button>
+            }
+        </div>
+        <section class="card stack">
+            <h2>@PeriodName(_current!)</h2>
+            <dl class="tiles">
+                <div><dt>Afstand</dt><dd>@Dutch.Kilometers(_current!.DistanceMeters, 1)</dd></div>
+                <div><dt>Activiteiten</dt><dd>@_current.Count</dd></div>
+                <div><dt>Tijd</dt><dd>@Dutch.Duration(_current.Duration)</dd></div>
+                <div><dt>Gemiddeld tempo</dt><dd>@Dutch.Pace(_current.Pace)</dd></div>
+            </dl>
+        </section>
+        <section class="card stack">
+            <h2>Kilometers per @(_kind switch { PeriodKind.Week => "week", PeriodKind.Month => "maand", _ => "jaar" })</h2>
+            <BarChart Bars="_bars" Title="Kilometers per periode" LabelEvery="@(_kind == PeriodKind.Week ? 3 : 1)" />
+        </section>
+        <SharePanel @key="_kind" Card="ShareCard.ForPeriod(PeriodName(_current), _current)" />
+        <section class="card stack">
+            <h2>Persoonlijke records</h2>
+            @if (_records.Count == 0)
+            {
+                <p class="muted">Loop minstens een kilometer met GPS, of voer een loop in op een vaste afstand, dan staat je eerste record hier.</p>
+            }
+            else
+            {
+                <ul class="records">
+                    @foreach (var record in _records)
+                    {
+                        <li>
+                            <span><a href="activiteiten/@record.Activity.Id">@record.Distance.Name</a><br /><span class="muted small">@Dutch.Date(record.Activity.Date)</span></span>
+                            <span><strong>@Dutch.Duration(record.Duration)</strong><br /><span class="muted small">@Dutch.Pace(record.Pace)</span></span>
+                            <button class="button quiet" type="button" aria-label="Deel record @record.Distance.Name" @onclick="() => _shared = record">Deel</button>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (_shared is not null)
+        {
+            <SharePanel @key="_shared" Card="ShareCard.ForRecord(_shared)" />
+        }
+    }
+</div>
+
+@code {
+    private static readonly (PeriodKind Kind, string Name)[] Kinds =
+        [(PeriodKind.Week, "Week"), (PeriodKind.Month, "Maand"), (PeriodKind.Year, "Jaar")];
+
+    private IReadOnlyList<Activity>? _activities;
+    private PeriodKind _kind = PeriodKind.Week;
+    private PeriodTotal? _current;
+    private IReadOnlyList<BarChart.Bar> _bars = [];
+    private IReadOnlyList<PersonalRecord> _records = [];
+    private PersonalRecord? _shared;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var activities = await Data.GetActivitiesAsync();
+        _records = Statistics.Records(activities);
+        _activities = activities;
+        Show(_kind);
+    }
+
+    private void Show(PeriodKind kind)
+    {
+        _kind = kind;
+        var periods = Statistics.ByPeriod(_activities!, kind, kind == PeriodKind.Year ? 5 : 12, Data.Today);
+        _current = periods[^1];
+        _bars = [.. periods.Select(p => new BarChart.Bar(
+            kind switch
+            {
+                PeriodKind.Week => Dutch.DayMonth(p.Start),
+                PeriodKind.Month => Dutch.ShortMonth(p.Start),
+                _ => p.Start.Year.ToString(CultureInfo.InvariantCulture),
+            },
+            PeriodName(p),
+            p.DistanceMeters / 1000,
+            Dutch.Kilometers(p.DistanceMeters, 1)))];
+    }
+
+    private static string PeriodName(PeriodTotal period) => period.Kind switch
+    {
+        PeriodKind.Week => $"Week {Dutch.WeekNumber(period.Start)} (vanaf {Dutch.DayMonth(period.Start)})",
+        PeriodKind.Month => Dutch.Month(period.Start),
+        _ => period.Start.Year.ToString(CultureInfo.InvariantCulture),
+    };
+}

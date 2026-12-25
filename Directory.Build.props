@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Expliciet, niet "latest": anders bepaalt de toevallig geinstalleerde SDK de taalregels. -->
+    <LangVersion>15.0</LangVersion>
+    <AnalysisLevel>11.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <Deterministic>true</Deterministic>
+
+    <!-- In CI (GitHub Actions zet CI=true) is elke waarschuwing een fout. Lage en gemiddelde
+         kwetsbaarheden blijven een waarschuwing: de Trivy-poort beslist over hoog en kritiek. -->
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors Condition="'$(CI)' == 'true'">$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>

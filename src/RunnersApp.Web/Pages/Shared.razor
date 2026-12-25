@@ -1,0 +1,63 @@
+@page "/delen"
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<PageTitle>@(_card?.Title ?? "Gedeeld") – Runners App</PageTitle>
+
+<div class="page">
+    @if (_card is { } card)
+    {
+        <div>
+            <p class="muted">@card.Kind, met je gedeeld</p>
+            <h1 tabindex="-1">@card.Title</h1>
+            @if (card.Subtitle is not null)
+            {
+                <p class="muted">@card.Subtitle</p>
+            }
+        </div>
+        <section class="card">
+            <dl class="tiles">
+                @foreach (var fact in card.Facts)
+                {
+                    <div><dt>@fact.Label</dt><dd>@fact.Value</dd></div>
+                }
+            </dl>
+        </section>
+        @if (_route is not null)
+        {
+            <RouteMap Track="_route" />
+        }
+        <p class="muted small">Deze gegevens komen uit de link zelf en zijn door de afzender ingevuld. Er wordt niets opgeslagen.</p>
+    }
+    else
+    {
+        <h1 tabindex="-1">Deze link werkt niet</h1>
+        <p>De link is niet volledig of beschadigd. Vraag de afzender om hem opnieuw te delen.</p>
+    }
+    <p><a class="button quiet" href="">Zelf aan de slag met Runners App</a></p>
+</div>
+
+@code {
+    private ShareCard? _card;
+    private Track? _route;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        Read();
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        Read();
+        StateHasChanged();
+    }
+
+    private void Read()
+    {
+        _card = ShareCodec.TryDecode(new Uri(Navigation.Uri).Fragment.TrimStart('#'), out var card) ? card : null;
+        _route = _card?.Route is { } route ? TrackCodec.Decode(route) : null;
+    }
+}

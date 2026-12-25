@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="nl">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Runners App</title>
+    <base href="/" />
+    <meta name="description" content="Gratis hardloopapp: activiteiten, routes en records. Werkt offline, en je gegevens blijven op je eigen apparaat." />
+    <meta name="theme-color" content="#0e3d7e" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <div class="loading">
+            <img src="icon.svg" alt="" width="96" height="96" />
+            <p>Runners App laden…</p>
+        </div>
+    </div>
+
+    <div id="update-banner" class="banner" role="status" hidden>
+        <span>Er is een nieuwe versie.</span>
+        <button id="update-now" class="button" type="button">Bijwerken</button>
+        <button id="update-later" class="button quiet" type="button">Later</button>
+    </div>
+
+    <div id="blazor-error-ui" role="alert">
+        Er ging iets mis. Je gegevens zijn bewaard.
+        <a href="." class="reload">Opnieuw laden</a>
+    </div>
+
+    <noscript>Deze app heeft JavaScript nodig.</noscript>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/pwa.js"></script>
+</body>
+
+</html>

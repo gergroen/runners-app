@@ -1,0 +1,157 @@
+@page "/importeren"
+@inject RunnersData Data
+@inject Device Device
+@inject NavigationManager Navigation
+
+<PageTitle>GPX importeren – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">GPX importeren</h1>
+    <p>Kies een of meer GPX-bestanden van je horloge, afstandmeten.nl, RunnerMaps of een andere app. Een bestand met tijden wordt een activiteit, een getekende route komt bij je routes.</p>
+    <label class="field card">
+        <span>GPX-bestanden</span>
+        <InputFile OnChange="AddFilesAsync" multiple accept=".gpx,.xml,application/gpx+xml" />
+    </label>
+    @foreach (var error in _errors)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (_items.Count > 0)
+    {
+        <ul class="list">
+            @foreach (var item in _items)
+            {
+                <li class="card stack">
+                    <label class="field"><span>Naam</span><input type="text" @bind="item.Name" maxlength="100" /></label>
+                    <p class="muted small">
+                        @(item.Track.HasTime ? $"Activiteit van {Dutch.DateTime(TimeZoneInfo.ConvertTime(item.Track.StartedAt!.Value, TimeZoneInfo.Local))}" : "Route") · @Dutch.Kilometers(item.Track.DistanceMeters)
+                    </p>
+                    @if (item.Duplicate)
+                    {
+                        <p class="small">Deze activiteit staat er al.</p>
+                    }
+                    <label class="check"><input type="checkbox" @bind="item.Selected" /><span>Importeren</span></label>
+                </li>
+            }
+        </ul>
+        <div class="row"><button class="button" type="button" disabled="@(!_items.Exists(i => i.Selected))" @onclick="SaveAsync">Bewaren</button></div>
+    }
+</div>
+
+@code {
+    private const long MaxFileSize = 25 * 1024 * 1024;
+
+    [SupplyParameterFromQuery(Name = "gedeeld")]
+    public string? Shared { get; set; }
+
+    private readonly List<Item> _items = [];
+    private readonly List<string> _errors = [];
+    private IReadOnlyList<Activity> _existing = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _existing = await Data.GetActivitiesAsync();
+        if (Shared is null || await Device.TakeSharedAsync() is not { } content)
+        {
+            return;
+        }
+
+        foreach (var file in content.Files)
+        {
+            Add(file.Name, file.Content);
+        }
+
+        if (content.Files.Length == 0)
+        {
+            if (RouteLink.TryParse(content.Text, out var link))
+            {
+                Navigation.NavigateTo($"routes/nieuw?link={Uri.EscapeDataString(link.Url)}", replace: true);
+                return;
+            }
+
+            _errors.Add("In wat je deelde zit geen GPX-bestand of routelink.");
+        }
+    }
+
+    private async Task AddFilesAsync(InputFileChangeEventArgs e)
+    {
+        _errors.Clear();
+        foreach (var file in e.GetMultipleFiles(100))
+        {
+            if (file.Size > MaxFileSize)
+            {
+                _errors.Add($"{file.Name}: dit bestand is te groot (maximaal 25 MB).");
+                continue;
+            }
+
+            using var reader = new StreamReader(file.OpenReadStream(MaxFileSize));
+            Add(file.Name, await reader.ReadToEndAsync());
+        }
+    }
+
+    private void Add(string fileName, string content)
+    {
+        try
+        {
+            var gpx = Gpx.Read(content);
+            var duplicate = gpx.Track.StartedAt is { } start && _existing.Any(a =>
+                (a.StartedAt - start).Duration() < TimeSpan.FromMinutes(1)
+                && Math.Abs(a.DistanceMeters - gpx.Track.DistanceMeters) < 100);
+            _items.Add(new Item
+            {
+                Name = gpx.Name ?? Path.GetFileNameWithoutExtension(fileName),
+                Track = gpx.Track,
+                Duplicate = duplicate,
+                Selected = !duplicate,
+            });
+        }
+        catch (GpxException e)
+        {
+            _errors.Add($"{fileName}: {e.Message}");
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var target = "activiteiten";
+        try
+        {
+            foreach (var item in _items.Where(i => i.Selected).ToList())
+            {
+                var name = string.IsNullOrWhiteSpace(item.Name) ? "Zonder naam" : item.Name.Trim();
+                if (item.Track.HasTime)
+                {
+                    var activity = ActivityFactory.FromTrack(item.Track, name, ActivityType.Easy, ActivitySource.Gpx, TimeZoneInfo.Local);
+                    await Data.SaveActivityAsync(activity, item.Track);
+                    target = $"activiteiten/{activity.Id}";
+                }
+                else
+                {
+                    var route = SavedRouteFactory.Create(name, item.Track, link: null);
+                    await Data.SaveRouteAsync(route, item.Track);
+                    target = $"routes/{route.Id}";
+                }
+
+                _items.Remove(item);
+            }
+        }
+        catch (StorageException e)
+        {
+            _errors.Add(e.Message);
+            return;
+        }
+
+        Navigation.NavigateTo(target);
+    }
+
+    private sealed class Item
+    {
+        public required string Name { get; set; }
+
+        public required Track Track { get; init; }
+
+        public bool Duplicate { get; init; }
+
+        public bool Selected { get; set; }
+    }
+}

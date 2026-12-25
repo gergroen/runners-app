@@ -1,0 +1,13 @@
+bin/
+obj/
+artifacts/
+TestResults/
+.vs/
+.idea/
+*.user
+*.suo
+*.binlog
+trivy-*.sarif
+trivy-*.json
+trivy-*.txt
+.claude/settings.local.json

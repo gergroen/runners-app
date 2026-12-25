@@ -1,0 +1,62 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Updates voor Runners App: NuGet (Directory.Packages.props), de .NET SDK (global.json), GitHub Actions en het Trivy-image.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
+  ],
+  "timezone": "Europe/Amsterdam",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 4,
+  "labels": ["dependencies"],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "description": "Beveiligingsupdates wachten niet op het weekschema.",
+    "labels": ["dependencies", "security"],
+    "schedule": ["at any time"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Het Trivy-image in de workflow (tag en digest).",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "TRIVY_IMAGE:\\s*(?<depName>[\\w./-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Nieuwe hoofdversies wachten op akkoord in het Dependency Dashboard; een nieuwe .NET vraagt ook een nieuw target framework.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "SDK en ASP.NET Core komen maandelijks samen uit en horen bij elkaar.",
+      "groupName": ".NET",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["dotnet-sdk", "/^Microsoft\\.AspNetCore\\./"]
+    },
+    {
+      "groupName": "Testgereedschap",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["/^xunit/", "/^Microsoft\\.Testing\\./", "Microsoft.Playwright"]
+    },
+    {
+      "description": "Kleine updates voegen zichzelf samen zodra alle controles groen zijn; de browsertests dekken ook offline gebruik.",
+      "matchManagers": ["nuget"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "description": "GitHub Actions en Trivy: samen in een PR die zichzelf samenvoegt als alles groen is.",
+      "groupName": "CI-gereedschap",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "automerge": true
+    }
+  ]
+}

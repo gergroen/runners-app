@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RunnersApp.Core/RunnersApp.Core.csproj" />
+    <Project Path="src/RunnersApp.Web/RunnersApp.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RunnersApp.Core.Tests/RunnersApp.Core.Tests.csproj" />
+    <Project Path="tests/RunnersApp.E2E.Tests/RunnersApp.E2E.Tests.csproj" />
+  </Folder>
+</Solution>

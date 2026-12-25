@@ -1,0 +1,33 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,slnx,json,yml,yaml,js,css,html,webmanifest,config}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+csharp_prefer_braces = true:suggestion
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = underscore
+dotnet_naming_rule.private_fields_underscore.severity = suggestion
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore.capitalization = camel_case
+dotnet_naming_style.underscore.required_prefix = _
+
+# LocalStore vertaalt JS-fouten centraal naar een StorageException; al het andere vangt de
+# ErrorBoundary in MainLayout. Een try/catch per aanroep voegt daar niets aan toe.
+dotnet_diagnostic.BL0016.severity = none
+
+[tests/**.cs]
+# Onderstrepingen maken testnamen leesbaar.
+dotnet_diagnostic.CA1707.severity = none

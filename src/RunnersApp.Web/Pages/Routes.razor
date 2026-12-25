@@ -1,0 +1,45 @@
+@page "/routes"
+@inject RunnersData Data
+
+<PageTitle>Routes – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Routes</h1>
+    <div class="row"><a class="button" href="routes/nieuw">Route toevoegen</a></div>
+    @if (_routes is { Count: 0 })
+    {
+        <p class="muted">Nog geen routes. Teken er een op afstandmeten.nl of RunnerMaps en voeg hem hier toe, dan heb je hem ook zonder internet bij je.</p>
+    }
+    else if (_routes is not null)
+    {
+        <ul class="list">
+            @foreach (var route in _routes)
+            {
+                <li @key="route.Id">
+                    <a class="item" href="routes/@route.Id">
+                        <strong>@route.Name</strong>
+                        <strong>@(route.DistanceMeters > 0 ? Dutch.Kilometers(route.DistanceMeters, 1) : "")</strong>
+                        <span class="muted small">@(route.Link is { } link ? RouteSite.Find(link.Provider)?.Name : "Eigen route")</span>
+                        <span class="muted small">@(route.HasTrack ? "Offline beschikbaar" : "Alleen link")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+    <section class="card stack">
+        <h2>Nieuwe route tekenen</h2>
+        <p class="muted small">Tekenen en afstand meten doe je op de routesite; daarna voeg je de route hier toe.</p>
+        <div class="row">
+            @foreach (var site in RouteSite.All)
+            {
+                <a class="button quiet" href="@site.HomeUrl" target="_blank" rel="noopener noreferrer">@site.Name</a>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<SavedRoute>? _routes;
+
+    protected override async Task OnInitializedAsync() => _routes = await Data.GetRoutesAsync();
+}

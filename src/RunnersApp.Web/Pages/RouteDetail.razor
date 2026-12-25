@@ -1,0 +1,65 @@
+@page "/routes/{Id:guid}"
+@inject RunnersData Data
+@inject Device Device
+@inject NavigationManager Navigation
+
+<PageTitle>@(_route?.Name ?? "Route") – Runners App</PageTitle>
+
+@if (_route is { } route)
+{
+    <div class="page">
+        <div>
+            <h1 tabindex="-1">@route.Name</h1>
+            <p class="muted">
+                @(route.DistanceMeters > 0 ? Dutch.Kilometers(route.DistanceMeters) : "Afstand onbekend")
+                @(route.ElevationGainMeters >= 1 ? $" · {Dutch.Meters(route.ElevationGainMeters)} klimmen" : "")
+            </p>
+        </div>
+        @if (_track is not null)
+        {
+            <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" />
+        }
+        @if (route.Link is { } link && RouteSite.Find(link.Provider) is { } site)
+        {
+            <p><a class="button" href="@link.Url" target="_blank" rel="noopener noreferrer">Open op @site.Name</a></p>
+        }
+        @if (_track is not null)
+        {
+            <SiteUpload Name="@route.Name" Track="_track" />
+        }
+        <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
+    </div>
+}
+else if (_loaded)
+{
+    <div class="page">
+        <h1 tabindex="-1">Route niet gevonden</h1>
+        <p>Deze route staat niet op dit apparaat. <a href="routes">Alle routes</a></p>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool _loaded;
+    private SavedRoute? _route;
+    private Track? _track;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var route = await Data.GetRouteAsync(Id);
+        _track = route is { HasTrack: true } ? await Data.GetTrackAsync(Id) : null;
+        _route = route;
+        _loaded = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Device.ConfirmAsync($"'{_route!.Name}' definitief verwijderen?"))
+        {
+            await Data.DeleteRouteAsync(Id);
+            Navigation.NavigateTo("routes");
+        }
+    }
+}

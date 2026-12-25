@@ -1,0 +1,62 @@
+@inject Device Device
+@inject NavigationManager Navigation
+
+<section class="card stack" aria-label="Delen">
+    <h2>Delen</h2>
+    <p class="muted small">Je deelt alleen wat hieronder staat. De gegevens zitten in de link zelf en komen niet op een server.</p>
+    <p class="notes">@Current.ToText()</p>
+    @if (CardWithRoute?.Route is not null)
+    {
+        <label class="check">
+            <input type="checkbox" @bind="_withRoute" />
+            <span>Route meesturen<br /><span class="muted small">Zonder tijden, en zonder alles binnen @ShareCard.HiddenRadiusMeters meter van je start en finish.</span></span>
+        </label>
+    }
+    <div class="row">
+        <button class="button" type="button" @onclick="ShareAsync">Delen…</button>
+        <button class="button quiet" type="button" @onclick="CopyAsync">Link kopiëren</button>
+        <button class="button quiet" type="button" @onclick="DownloadAsync">Afbeelding bewaren</button>
+    </div>
+    @if (_message is not null)
+    {
+        <p class="small" role="status">@_message</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ShareCard Card { get; set; }
+
+    [Parameter]
+    public ShareCard? CardWithRoute { get; set; }
+
+    private bool _withRoute;
+    private string? _message;
+
+    private ShareCard Current => _withRoute && CardWithRoute is not null ? CardWithRoute : Card;
+
+    private string Link => $"{Navigation.BaseUri}delen#{ShareCodec.Encode(Current)}";
+
+    private string ImageName => FileNames.From(Current.Title, "png");
+
+    private async Task ShareAsync()
+    {
+        try
+        {
+            _message = await Device.ShareAsync(Current.Title, Current.ToText(), Link, ShareImage.Render(Current), ImageName) == "unsupported"
+                ? "Deze browser heeft geen deelmenu. Kopieer de link of bewaar de afbeelding."
+                : null;
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            _message = "Delen is niet gelukt. Kopieer de link of bewaar de afbeelding.";
+        }
+    }
+
+    private async Task CopyAsync() =>
+        _message = await Device.CopyAsync($"{Current.ToText()}\n{Link}")
+            ? "Tekst en link gekopieerd."
+            : "Kopiëren is niet toegestaan in deze browser.";
+
+    private Task DownloadAsync() => Device.DownloadImageAsync(ImageName, ShareImage.Render(Current));
+}

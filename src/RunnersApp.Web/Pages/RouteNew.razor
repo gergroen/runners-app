@@ -1,0 +1,111 @@
+@page "/routes/nieuw"
+@inject RunnersData Data
+@inject NavigationManager Navigation
+
+<PageTitle>Route toevoegen – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Route toevoegen</h1>
+    <section class="card stack">
+        <label class="field">
+            <span>1. Plak de link van de route (mag je overslaan)</span>
+            <input type="text" inputmode="url" value="@_linkText" @oninput="ReadLink" placeholder="https://www.runnermaps.nl/route/…" />
+        </label>
+        @if (_link is not null && Site is { } site)
+        {
+            <p role="status">Route @_link.RouteId op @site.Name herkend.</p>
+            <p class="muted small">@site.ExportHelp</p>
+            <p><a class="button quiet" href="@_link.Url" target="_blank" rel="noopener noreferrer">Open route op @site.Name</a></p>
+        }
+        else if (!string.IsNullOrWhiteSpace(_linkText))
+        {
+            <p class="message error">Dit is geen link naar een route op afstandmeten.nl of RunnerMaps.</p>
+        }
+    </section>
+    <section class="card stack">
+        <label class="field">
+            <span>2. Kies het GPX-bestand van de route</span>
+            <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
+        </label>
+        @if (_track is not null)
+        {
+            <p>@Dutch.Kilometers(_track.DistanceMeters)</p>
+            <RouteMap Track="_track" />
+        }
+        else
+        {
+            <p class="muted small">Zonder bestand bewaar je alleen de link; de kaart is dan niet offline beschikbaar.</p>
+        }
+    </section>
+    <label class="field card"><span>3. Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="Bijvoorbeeld: Rondje plas" /></label>
+    @if (_error is not null)
+    {
+        <p class="message error" role="alert">@_error</p>
+    }
+    <div class="row"><button class="button" type="button" disabled="@(_track is null && _link is null)" @onclick="SaveAsync">Bewaren</button></div>
+</div>
+
+@code {
+    private const long MaxFileSize = 25 * 1024 * 1024;
+
+    [SupplyParameterFromQuery(Name = "link")]
+    public string? InitialLink { get; set; }
+
+    private string? _linkText;
+    private RouteLink? _link;
+    private Track? _track;
+    private string? _name;
+    private string? _error;
+
+    private RouteSite? Site => _link is null ? null : RouteSite.Find(_link.Provider);
+
+    protected override void OnInitialized() => SetLink(InitialLink);
+
+    private void ReadLink(ChangeEventArgs e) => SetLink(e.Value as string);
+
+    private void SetLink(string? text)
+    {
+        _linkText = text;
+        _link = RouteLink.TryParse(text, out var link) ? link : null;
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        if (e.File.Size > MaxFileSize)
+        {
+            _error = "Dit bestand is te groot (maximaal 25 MB).";
+            return;
+        }
+
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxFileSize));
+            var gpx = Gpx.Read(await reader.ReadToEndAsync());
+            _track = new Track(gpx.Track.Points.Select(p => p with { Time = null }));
+            _name ??= gpx.Name ?? Path.GetFileNameWithoutExtension(e.File.Name);
+        }
+        catch (GpxException exception)
+        {
+            _track = null;
+            _error = exception.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var name = !string.IsNullOrWhiteSpace(_name) ? _name.Trim() : _link is null ? "Route" : $"Route {_link.RouteId}";
+        var route = SavedRouteFactory.Create(name, _track ?? new Track([]), _link) with { HasTrack = _track is not null };
+        try
+        {
+            await Data.SaveRouteAsync(route, _track);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+            return;
+        }
+
+        Navigation.NavigateTo($"routes/{route.Id}");
+    }
+}

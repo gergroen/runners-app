@@ -1,0 +1,56 @@
+@inject RunnersData Data
+
+@if (_view is { Points.Count: > 1 })
+{
+    <figure class="stack">
+        <svg class="map" viewBox="0 0 @N(_view.Width) @N(_view.Height)" role="img" aria-label="@Label">
+            @if (_tiles)
+            {
+                foreach (var tile in _view.Tiles())
+                {
+                    <image @key="tile" href="@TileUrl(tile)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" />
+                }
+            }
+            <path class="casing" d="@_path" />
+            <path class="line" d="@_path" />
+            <circle class="start" cx="@N(_view.Points[0].Position.X)" cy="@N(_view.Points[0].Position.Y)" r="5" />
+            <circle class="end" cx="@N(_view.Points[^1].Position.X)" cy="@N(_view.Points[^1].Position.Y)" r="5" />
+        </svg>
+        @if (_tiles)
+        {
+            <figcaption class="muted small">Kaart: © Kadaster / PDOK (CC BY 4.0)</figcaption>
+        }
+    </figure>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public required Track Track { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Kaart van de route";
+
+    private Track? _shown;
+    private MapView? _view;
+    private string _path = "";
+    private bool _tiles;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_shown, Track))
+        {
+            return;
+        }
+
+        _shown = Track;
+        _view = MapView.Fit(Track, 640, 400);
+        _path = ShareImage.Path(_view);
+        _tiles = _view.InNetherlands && (await Data.GetSettingsAsync()).ShowMapTiles;
+    }
+
+    private static string TileUrl(MapTile tile) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{tile.Zoom}/{tile.X}/{tile.Y}.png");
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

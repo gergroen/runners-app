@@ -1,0 +1,80 @@
+name: Trivy
+
+# Zoekt kwetsbare pakketten, geheimen en onveilige instellingen. trivy.yaml is de poort: een
+# herstelbare bevinding van niveau HIGH of CRITICAL laat de run falen. Het volledige rapport staat
+# onder Security > Code scanning.
+#
+# Trivy draait uit het officiele image, vastgezet op digest, en niet via een action van derden:
+# hetzelfde commando werkt lokaal en niets anders krijgt het token van de workflow.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Wekelijks: er komen ook kwetsbaarheden bij voor code die niet verandert.
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Renovate houdt tag en digest bij (renovate.json, customManagers).
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  scan:
+    name: Pakketten, geheimen en instellingen
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Directory.Packages.props noemt alleen directe pakketten. De lockbestanden bevatten ook alles
+      # wat die meebrengen; ze zijn alleen voor de scan en staan daarom niet in de repository.
+      - name: Pakketlijst maken
+        run: dotnet restore RunnersApp.slnx -p:RestorePackagesWithLockFile=true
+
+      - name: Dag
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.day.outputs.day }}
+          restore-keys: trivy-db-
+
+      - name: Rapport (alle niveaus)
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$HOME/.cache/trivy:/root/.cache/trivy" -w /src "$TRIVY_IMAGE" \
+            fs --config trivy.yaml --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 0 \
+            --format sarif --output trivy-code.sarif .
+
+      # Een pull request uit een fork heeft geen token om resultaten te uploaden.
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          sarif_file: trivy-code.sarif
+          category: trivy
+
+      - name: Poort (herstelbaar, HIGH of CRITICAL)
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$HOME/.cache/trivy:/root/.cache/trivy" -w /src "$TRIVY_IMAGE" \
+            fs --config trivy.yaml --skip-db-update --skip-check-update .

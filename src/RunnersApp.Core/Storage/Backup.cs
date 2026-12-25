@@ -1,0 +1,79 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RunnersApp.Core.Activities;
+using RunnersApp.Core.Routes;
+using RunnersApp.Core.Sharing;
+using RunnersApp.Core.Tracks;
+
+namespace RunnersApp.Core.Storage;
+
+public sealed record AppSettings
+{
+    /// <summary>Kaartachtergrond van PDOK. Staat uit: PDOK ziet anders welk gebied je bekijkt.</summary>
+    public bool ShowMapTiles { get; init; }
+}
+
+public sealed record RecordingDraft(string Track, TimeSpan Active, DateTimeOffset SavedAt);
+
+public sealed record Backup
+{
+    public const int CurrentVersion = 1;
+
+    public int Version { get; init; } = CurrentVersion;
+
+    public required DateTimeOffset ExportedAt { get; init; }
+
+    public IReadOnlyList<Activity> Activities { get; init; } = [];
+
+    public IReadOnlyList<SavedRoute> Routes { get; init; } = [];
+
+    /// <summary>GPS-sporen (<see cref="TrackCodec"/>) per activiteit of route.</summary>
+    public IReadOnlyDictionary<Guid, string> Tracks { get; init; } = new Dictionary<Guid, string>();
+
+    public string ToJson() => JsonSerializer.Serialize(this, RunnersJsonContext.Default.Backup);
+
+    /// <exception cref="FormatException">Het bestand is geen bruikbare back-up; de melding is voor de gebruiker.</exception>
+    public static Backup Parse(string json)
+    {
+        Backup? backup;
+        try
+        {
+            backup = JsonSerializer.Deserialize(json, RunnersJsonContext.Default.Backup);
+        }
+        catch (JsonException e)
+        {
+            throw new FormatException("Dit is geen back-up van Runners App.", e);
+        }
+
+        if (backup is null || backup.Version < 1)
+        {
+            throw new FormatException("Dit is geen back-up van Runners App.");
+        }
+
+        if (backup.Version > CurrentVersion)
+        {
+            throw new FormatException("Deze back-up komt uit een nieuwere versie van de app. Werk de app eerst bij.");
+        }
+
+        // Alles of niets: een beschadigd spoor moet blijken voordat er iets wordt opgeslagen.
+        foreach (var track in backup.Tracks.Values)
+        {
+            _ = TrackCodec.Decode(track);
+        }
+
+        return backup;
+    }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    IgnoreReadOnlyProperties = true,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Activity))]
+[JsonSerializable(typeof(SavedRoute))]
+[JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(RecordingDraft))]
+[JsonSerializable(typeof(Backup))]
+[JsonSerializable(typeof(ShareCard))]
+public sealed partial class RunnersJsonContext : JsonSerializerContext;

@@ -1,0 +1,128 @@
+@page "/activiteiten/nieuw"
+@page "/activiteiten/{Id:guid}/bewerken"
+@inject RunnersData Data
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">@Heading</h1>
+    @if (_ready)
+    {
+        <form class="card stack" @onsubmit="SaveAsync">
+            <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="Bijvoorbeeld: Rondje park" /></label>
+            <label class="field">
+                <span>Soort</span>
+                <select @bind="_type">
+                    @foreach (var type in Enum.GetValues<ActivityType>())
+                    {
+                        <option value="@type">@type.Name()</option>
+                    }
+                </select>
+            </label>
+            @if (!HasMeasuredValues)
+            {
+                <label class="field"><span>Datum en tijd</span><input type="datetime-local" @bind="_start" /></label>
+                <div class="columns">
+                    <label class="field"><span>Afstand (km)</span><input type="text" inputmode="decimal" @bind="_distance" placeholder="10,5" /></label>
+                    <label class="field"><span>Tijd (u:mm:ss of mm:ss)</span><input type="text" @bind="_duration" placeholder="52:30" /></label>
+                </div>
+            }
+            <label class="field"><span>Notities (deel je nooit mee)</span><textarea rows="3" @bind="_notes" maxlength="2000"></textarea></label>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <div class="row"><button class="button" type="submit">Bewaren</button></div>
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private bool _ready;
+    private Activity? _existing;
+    private string _title = "";
+    private ActivityType _type;
+    private DateTime _start;
+    private string _distance = "";
+    private string _duration = "";
+    private string? _notes;
+    private string? _error;
+
+    private string Heading => Id is null ? "Loop invoeren" : "Loop bewerken";
+
+    // Afstand en tijd uit GPS blijven zoals ze gemeten zijn.
+    private bool HasMeasuredValues => _existing?.HasTrack ?? false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is { } id)
+        {
+            _existing = await Data.GetActivityAsync(id);
+            if (_existing is null)
+            {
+                Navigation.NavigateTo("activiteiten", replace: true);
+                return;
+            }
+
+            (_title, _type, _notes) = (_existing.Title, _existing.Type, _existing.Notes);
+            _start = _existing.StartedAt.DateTime;
+            _distance = Dutch.Number(_existing.DistanceMeters / 1000, 3).Replace(".", "", StringComparison.Ordinal);
+            _duration = Dutch.Duration(_existing.Duration);
+        }
+        else
+        {
+            var now = DateTime.Now;
+            _start = now.Date.AddHours(now.Hour);
+        }
+
+        _ready = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var title = string.IsNullOrWhiteSpace(_title) ? _type.Name() : _title.Trim();
+        var notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim();
+        Activity activity;
+        if (HasMeasuredValues)
+        {
+            activity = _existing! with { Title = title, Type = _type, Notes = notes };
+        }
+        else
+        {
+            if (!Dutch.TryParseNumber(_distance, out var kilometers) || kilometers is <= 0 or > 1000)
+            {
+                _error = "Vul de afstand in kilometers in, bijvoorbeeld 10,5.";
+                return;
+            }
+
+            if (!Dutch.TryParseDuration(_duration, out var duration))
+            {
+                _error = "Vul de tijd in als u:mm:ss of mm:ss, bijvoorbeeld 52:30.";
+                return;
+            }
+
+            var start = new DateTimeOffset(_start, TimeZoneInfo.Local.GetUtcOffset(_start));
+            activity = ActivityFactory.Manual(title, start, kilometers * 1000, duration, _type, notes);
+            if (_existing is not null)
+            {
+                activity = activity with { Id = _existing.Id };
+            }
+        }
+
+        try
+        {
+            await Data.SaveActivityAsync(activity);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+            return;
+        }
+
+        Navigation.NavigateTo($"activiteiten/{activity.Id}");
+    }
+}

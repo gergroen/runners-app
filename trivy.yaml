@@ -1,0 +1,18 @@
+# De poort voor .github/workflows/trivy.yml en voor lokale runs:
+#   docker run --rm -v "${PWD}:/src" -w /src aquasec/trivy:0.77.0 fs --config trivy.yaml .
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+  skip-dirs:
+    - "**/obj"
+    - "**/.git"
+    - artifacts
+severity:
+  - HIGH
+  - CRITICAL
+vulnerability:
+  # Zonder beschikbare oplossing valt er niets bij te werken; het rapport toont ze wel.
+  ignore-unfixed: true
+exit-code: 1

@@ -1,0 +1,119 @@
+@page "/opnemen"
+@implements IDisposable
+@inject RecordingSession Session
+@inject Device Device
+@inject NavigationManager Navigation
+
+<PageTitle>Opnemen – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Loop opnemen</h1>
+    @if (_restored)
+    {
+        <p class="message">Je vorige opname was niet afgerond. Ga verder of bewaar hem.</p>
+    }
+    @if (Session.Problem is { } problem)
+    {
+        <p class="message error" role="alert">@problem</p>
+    }
+    <section class="card recorder">
+        <div>
+            <p class="muted">Tijd</p>
+            <p class="clock" role="timer">@Dutch.Duration(Session.ActiveTime)</p>
+        </div>
+        <dl class="tiles">
+            <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
+            <div><dt>Gemiddeld tempo</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
+            <div><dt>GPS</dt><dd>@(Session.Recorder?.LastAccuracyMeters is { } accuracy ? $"± {Dutch.Meters(accuracy)}" : "–")</dd></div>
+        </dl>
+        @switch (Session.Recorder?.State)
+        {
+            case RecorderState.Running:
+                <button class="button big" type="button" @onclick="Session.PauseAsync">Pauze</button>
+                break;
+            case RecorderState.Paused:
+                <button class="button big" type="button" @onclick="Session.StartAsync">Verder</button>
+                break;
+            default:
+                <button class="button big" type="button" @onclick="Session.StartAsync">Start</button>
+                break;
+        }
+    </section>
+    @if (Session.Recorder?.State == RecorderState.Paused)
+    {
+        <section class="card stack">
+            <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="@_type.Name()" /></label>
+            <label class="field">
+                <span>Soort</span>
+                <select @bind="_type">
+                    @foreach (var type in Enum.GetValues<ActivityType>())
+                    {
+                        <option value="@type">@type.Name()</option>
+                    }
+                </select>
+            </label>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <div class="row">
+                <button class="button" type="button" @onclick="FinishAsync">Afronden en bewaren</button>
+                <button class="button danger" type="button" @onclick="DiscardAsync">Weggooien</button>
+            </div>
+        </section>
+    }
+    <p class="muted small">Houd de app open en het scherm aan: een webapp krijgt van je telefoon geen GPS als het scherm uit is. Loop je liever met je telefoon in je zak? Gebruik dan je horloge en importeer het GPX-bestand.</p>
+</div>
+
+@code {
+    private Timer? _timer;
+    private bool _restored;
+    private string? _title;
+    private ActivityType _type;
+    private string? _error;
+
+    private double Distance => Session.Recorder?.DistanceMeters ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        _timer = new Timer(_ => Refresh(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        _restored = await Session.RestoreAsync();
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= Refresh;
+        _timer?.Dispose();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private async Task FinishAsync()
+    {
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(_title) ? _type.Name() : _title.Trim();
+            if (await Session.FinishAsync(title, _type) is { } activity)
+            {
+                Navigation.NavigateTo($"activiteiten/{activity.Id}");
+                return;
+            }
+
+            _error = "Er is te weinig GPS gemeten om te bewaren. Ga verder of gooi de opname weg.";
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (await Device.ConfirmAsync("Deze opname weggooien?"))
+        {
+            await Session.DiscardAsync();
+            (_restored, _error) = (false, null);
+        }
+    }
+}
