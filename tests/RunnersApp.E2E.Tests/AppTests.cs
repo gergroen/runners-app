@@ -81,7 +81,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         await OpenAsync();
         await ImportRunAsync();
 
-        await _page.ReloadAsync();
+        await ReloadAsync();
 
         await Expect(Heading("Kerstloop")).ToBeVisibleAsync();
         await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Kerstloop" })).ToBeVisibleAsync();
@@ -153,7 +153,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     {
         await OpenAsync();
         await WaitForOfflineAsync();
-        await _page.ReloadAsync();
+        await ReloadAsync();
         await Expect(Heading("Deze week")).ToBeVisibleAsync();
 
         // Bootst na wat Android doet bij delen: een formulier posten naar het share_target.
@@ -234,7 +234,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
 
-        await _page.ReloadAsync();
+        await ReloadAsync();
 
         await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
         await _page.GetByLabel("Naam").FillAsync("Opgenomen loop");
@@ -248,6 +248,11 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     public async Task Interval_schedule_whistles_at_every_change_and_survives_a_crash()
     {
         await RecordWhistlesAsync();
+
+        // Een toestel dat het scherm traag loslaat; het bewaren van de stand mag daar niet op wachten.
+        await _page.AddInitScriptAsync("""
+            navigator.wakeLock.request = async () => ({ release: () => new Promise(resolve => setTimeout(resolve, 1_000)) });
+            """);
         await OpenAsync("opnemen");
         await _page.GetByRole(AriaRole.Link, new() { Name = "Nieuw schema" }).ClickAsync();
         await _page.GetByLabel("Naam").FillAsync("Kort en fel");
@@ -271,12 +276,14 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         var whistles = await WhistlesAsync(2);
         Assert.Equal(0.80, whistles[0][0], 0.02);
         Assert.Equal(0.57, whistles[1][0], 0.02);
-        Assert.InRange(whistles[1][1] - whistles[0][1], 4_500, 5_500);
+
+        // Het eerste fluitje wacht op het geluid van de computer en kan daardoor later zijn; het tweede niet.
+        Assert.InRange(whistles[1][1] - whistles[0][1], 4_000, 5_500);
         Assert.NotNull(await _page.EvaluateAsync<string?>("sessionStorage.getItem('gps')"));
 
         await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
-        await _page.ReloadAsync();
+        await ReloadAsync();
         await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
         await Expect(Block("Herstel")).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Verder" }).ClickAsync();
@@ -316,7 +323,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         await WhistlesAsync(2);
 
         // Ook zonder opname overleeft het schema een herstart.
-        await _page.ReloadAsync();
+        await ReloadAsync();
         await Expect(_page.GetByText("Je vorige schema was niet afgerond.")).ToBeVisibleAsync();
         await Expect(_page.GetByLabel("Naam")).ToHaveCountAsync(0);
         await _page.GetByRole(AriaRole.Button, new() { Name = "Verder" }).ClickAsync();
@@ -324,7 +331,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         Assert.Equal(1.50, (await WhistlesAsync(1))[0][0], 0.02);
 
         // Klaar is klaar: ook wie niet op Sluiten tikt, krijgt het schema niet terug.
-        await _page.ReloadAsync();
+        await ReloadAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Start" })).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Activiteiten" }).ClickAsync();
         await Expect(_page.GetByText("Nog geen activiteiten.")).ToBeVisibleAsync();
@@ -398,7 +405,17 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     private async Task OpenAsync(string path = "")
     {
         await _page.GotoAsync(site.Url + path);
+        await WaitForAppAsync();
+    }
 
+    private async Task ReloadAsync()
+    {
+        await _page.ReloadAsync();
+        await WaitForAppAsync();
+    }
+
+    private async Task WaitForAppAsync()
+    {
         // Start de app niet, dan staat de oorzaak in de console; wacht dan niet de hele tijd uit.
         var started = Expect(_page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync(new() { Timeout = 30_000 });
         if (await Task.WhenAny(started, _firstProblem.Task) != started)

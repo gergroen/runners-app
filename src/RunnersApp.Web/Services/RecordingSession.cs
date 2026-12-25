@@ -73,8 +73,10 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     {
         Recorder?.Pause(time.GetUtcNow());
         ScheduleBlockEnd();
-        await device.StopWatchingAsync();
+
+        // Eerst bewaren: vanaf hier mag de app elk moment worden weggeveegd.
         await SaveDraftAsync();
+        await device.StopWatchingAsync();
         Changed?.Invoke();
     }
 
@@ -215,9 +217,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             await device.StopWatchingAsync();
             await DeleteDraftAsync();
         }
-        else if (ScheduleOnly)
+        else
         {
-            // Zonder GPS-metingen is de wissel het enige vaste moment om de stand te bewaren.
+            // Zo gaat een herstart altijd verder in het blok waar de loper echt is.
             await SaveDraftAsync();
         }
     }

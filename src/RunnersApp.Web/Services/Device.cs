@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using RunnersApp.Core.Intervals;
 
 namespace RunnersApp.Web.Services;
 
@@ -48,10 +49,14 @@ public sealed class Device(IJSRuntime js)
     public async Task StopWatchingAsync() => await (await _module.Value).InvokeVoidAsync("stopWatching");
 
     /// <summary>
-    /// Zet geluid klaar. Een browser staat dat pas toe na een tik, dus roep dit aan voordat de gebruiker
+    /// Zet geluid klaar en rekent het fluitje vast uit. Een browser staat dat pas toe na een tik, dus roep dit aan voordat de gebruiker
     /// op de knop drukt waarna het geluid moet klinken.
     /// </summary>
-    public async Task EnableSoundAsync() => await (await _module.Value).InvokeVoidAsync("enableSound");
+    public async Task EnableSoundAsync()
+    {
+        await (await _module.Value).InvokeVoidAsync("enableSound");
+        _ = Whistle.For(null);
+    }
 
     public async Task DisableSoundAsync() => await (await _module.Value).InvokeVoidAsync("disableSound");
 

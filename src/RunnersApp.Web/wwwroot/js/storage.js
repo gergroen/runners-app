@@ -61,6 +61,8 @@ export async function write(names, keys, values) {
       store.put(values[i], keys[i]);
     }
   });
+  // Meteen vastleggen: wordt de app nu weggeveegd, dan is dit toch bewaard.
+  transaction.commit?.();
   return done;
 }
 

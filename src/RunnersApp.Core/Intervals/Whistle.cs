@@ -13,6 +13,11 @@ public static class Whistle
     private const double Short = 0.22;
     private const double Gap = 0.13;
 
+    // Een keer uitrekenen: op een trage telefoon duurt dat merkbaar, en een fluitje moet op tijd zijn.
+    private static readonly float[] Fast = Render(Long);
+    private static readonly float[] Easy = Render(Short, Short);
+    private static readonly float[] Done = Render(Short, Short, Long);
+
     /// <summary>
     /// Het signaal bij het begin van een blok, zodat je zonder kijken weet wat er komt: lang is
     /// tempo, twee keer kort is rustig, en drie keer (de laatste lang) is klaar.
@@ -20,9 +25,9 @@ public static class Whistle
     /// <param name="step">Het blok dat begint, of <c>null</c> als het schema klaar is.</param>
     public static float[] For(IntervalStep? step) => step?.Block.Kind switch
     {
-        null => Render(Short, Short, Long),
-        BlockKind.Fast => Render(Long),
-        _ => Render(Short, Short),
+        null => Done,
+        BlockKind.Fast => Fast,
+        _ => Easy,
     };
 
     private static float[] Render(params ReadOnlySpan<double> blasts)
