@@ -72,12 +72,8 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
 
     public Task<RecordingDraft?> GetDraftAsync() => store.GetAsync(Settings, DraftKey, Json.RecordingDraft);
 
-    public Task SaveDraftAsync(Track track, TimeSpan active, IntervalState? intervals, bool scheduleOnly) =>
-        store.WriteAsync(StoreChange.Put(
-            Settings,
-            DraftKey,
-            new RecordingDraft(TrackCodec.Encode(track), active, time.GetLocalNow(), intervals, scheduleOnly),
-            Json.RecordingDraft));
+    public Task SaveDraftAsync(RecordingDraft draft) =>
+        store.WriteAsync(StoreChange.Put(Settings, DraftKey, draft, Json.RecordingDraft));
 
     public Task DeleteDraftAsync() => store.WriteAsync(StoreChange.Delete(Settings, DraftKey));
 

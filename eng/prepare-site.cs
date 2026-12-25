@@ -50,6 +50,7 @@ string[] policy =
     $"script-src 'self' 'wasm-unsafe-eval' '{Hash(Encoding.UTF8.GetBytes(importMap.Groups["json"].Value))}'",
     "style-src 'self'",
     "img-src 'self' data: blob: https://service.pdok.nl",
+    "media-src blob:",
     "connect-src 'self'",
     "manifest-src 'self'",
     "worker-src 'self'",

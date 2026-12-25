@@ -175,5 +175,76 @@ public class IntervalTests
         Assert.InRange(crossings / 2 / length, 2_300, 3_600);
     }
 
+    [Fact]
+    public void Locked_screen_track_has_every_whistle_at_its_moment()
+    {
+        var track = WhistleTrack.For(Plan);
+        byte[] data = [.. track.Cues.SelectMany(c => (byte[])[.. c.Sound, .. Enumerable.Range(0, c.QuietBytes).Select(i => WhistleTrack.Quiet[i % WhistleTrack.Quiet.Length])])];
+        var samples = Enumerable.Range(0, data.Length / 2).Select(i => BitConverter.ToInt16(data, i * 2) / 32768d).ToArray();
+
+        // Begin van elk signaal: geluid na minstens twee seconden stilte.
+        var starts = new List<double>();
+        var last = double.NegativeInfinity;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            if (Math.Abs(samples[i]) > 0.05)
+            {
+                var second = (double)i / WhistleTrack.SampleRate;
+                if (second - last > 2)
+                {
+                    starts.Add(second);
+                }
+
+                last = second;
+            }
+        }
+
+        double[] expected = [0, 600, 660, 750, 810, 900, 1200];
+        Assert.Equal(expected.Length, starts.Count);
+        Assert.All(expected.Zip(starts), pair => Assert.Equal(pair.First, pair.Second, 0.02));
+        Assert.Equal(data.Length, BitConverter.ToInt32(track.Header, 40));
+        Assert.Equal(data.Length + 36, BitConverter.ToInt32(track.Header, 4));
+        Assert.Equal(1_202.5, (double)samples.Length / WhistleTrack.SampleRate, 0.02);
+    }
+
+    [Fact]
+    public void Quiet_part_is_inaudible_but_not_digital_silence()
+    {
+        var samples = Enumerable.Range(0, WhistleTrack.Quiet.Length / 2).Select(i => BitConverter.ToInt16(WhistleTrack.Quiet, i * 2) / 32768d).ToArray();
+
+        var decibel = 20 * Math.Log10(Math.Sqrt(samples.Average(s => s * s)));
+
+        Assert.InRange(decibel, -65, -55);
+        Assert.Equal(0, samples[0]);
+        Assert.Equal(samples[1], samples[0] - samples[^1], 0.0001);
+    }
+
+    [Fact]
+    public void Locked_screen_needs_timed_blocks_and_a_sane_length()
+    {
+        Assert.True(WhistleTrack.Supports(Plan));
+        Assert.False(WhistleTrack.Supports(Track400));
+        Assert.False(WhistleTrack.Supports(Plan with { WarmUp = TimeSpan.FromHours(3) }));
+        Assert.Throws<ArgumentException>(() => WhistleTrack.For(Track400));
+    }
+
+    [Fact]
+    public void Position_in_the_plan_follows_skipped_blocks()
+    {
+        var progress = new IntervalProgress(Plan);
+        Assert.Equal(Seconds(42), progress.Position(Seconds(42)));
+
+        // Warming-up na 100 seconden afgebroken: het spoor moet naar 10:00.
+        progress.Skip(Seconds(100), 0);
+        Assert.Equal(Seconds(600), progress.Position(Seconds(100)));
+        Assert.Equal(Seconds(615), progress.Position(Seconds(115)));
+        progress.Advance(Seconds(160), 0);
+        Assert.Equal(Seconds(661), progress.Position(Seconds(161)));
+
+        progress.Advance(Seconds(100 + 600), 0);
+        Assert.Null(progress.Current);
+        Assert.Equal(Seconds(1_200), progress.Position(Seconds(700)));
+    }
+
     private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
 }

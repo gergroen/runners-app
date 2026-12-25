@@ -35,7 +35,9 @@ Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een
 
 Je kunt een schema ook lopen zonder op te nemen, bijvoorbeeld op de loopband of de baan: zet "Loop ook opnemen" uit. De app gebruikt dan geen GPS en bewaart niets. Een blok op afstand sluit je dan zelf af met Volgend blok.
 
-Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is rustig aan en drie keer is klaar. Het geluid wordt in C# uitgerekend ([Whistle.cs](src/RunnersApp.Core/Intervals/Whistle.cs)), er is geen geluidsbestand. Op een iPhone hoor je het alleen als de stille modus uit staat.
+Zonder opname kan een schema met alleen blokken op tijd ook met het scherm op slot. De app maakt dan van het hele schema een doorlopend geluid ([WhistleTrack.cs](src/RunnersApp.Core/Intervals/WhistleTrack.cs)), want geluid dat al speelt gaat door als de klokken van een webapp stilstaan. De telefoon ziet dat als muziek: een andere muziekapp stopt waarschijnlijk, en pauzeren kan op het vergrendelscherm.
+
+Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is rustig aan en drie keer is klaar. Het geluid wordt in C# uitgerekend ([Whistle.cs](src/RunnersApp.Core/Intervals/Whistle.cs)), er is geen geluidsbestand. Zet op een iPhone de stille modus uit, anders hoor je het mogelijk niet.
 
 ### Koppeling met afstandmeten.nl en RunnerMaps
 
@@ -49,7 +51,7 @@ Beide sites hebben geen openbare API en staan niet toe dat een andere website hu
 
 ### Beperking
 
-Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan. Dat geldt ook voor het fluitje van een intervalschema. Loop je met een horloge, importeer de loop dan achteraf.
+Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan. Dat geldt ook voor het fluitje van een intervalschema, behalve met de keuze "Ook met scherm op slot". Loop je met een horloge, importeer de loop dan achteraf.
 
 ## Ontwikkelen
 

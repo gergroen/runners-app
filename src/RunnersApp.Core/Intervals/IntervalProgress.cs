@@ -83,6 +83,10 @@ public sealed class IntervalProgress(IntervalState state)
     public double? MetersLeft(double meters) =>
         Current?.Block.Meters is { } length ? Math.Clamp(length - (meters - State.StartMeters), 0, length) : null;
 
+    /// <summary>Waar dit moment in het schema valt, geteld vanaf het begin en zonder overgeslagen stukken. Alleen bij blokken op tijd.</summary>
+    public TimeSpan Position(TimeSpan active) =>
+        _steps.Take(State.Index).Aggregate(active - State.StartedAt, (total, s) => total + (s.Block.Duration ?? TimeSpan.Zero));
+
     /// <summary>Gemiddeld tempo in dit blok; <c>null</c> zolang er te weinig is gelopen om iets te zeggen.</summary>
     public TimeSpan? Pace(TimeSpan active, double meters) =>
         meters - State.StartMeters >= MinPaceMeters

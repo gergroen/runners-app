@@ -164,3 +164,96 @@ export async function playSound(samples, sampleRate) {
   source.start();
   return true;
 }
+
+// Het fluitje voor een telefoon die op slot gaat: een lang geluid met het hele schema erin (WhistleTrack.cs).
+let track = null;
+
+// Wat de app wil. Doet het geluid iets anders, dan kwam dat van buiten: het vergrendelscherm, een
+// telefoontje of een koptelefoon die wegvalt.
+let trackShouldPlay = false;
+
+async function startTrack() {
+  trackShouldPlay = true;
+  try {
+    await track.play();
+    return true;
+  } catch {
+    trackShouldPlay = false;
+    return false;
+  }
+}
+
+// Net als bij unlockAudio: rechtstreeks in de tik, omdat Safari het afspelen anders kan weigeren.
+function playInTap(event) {
+  if (track && event.target.closest?.('[data-play-track]')) {
+    startTrack();
+  }
+}
+
+export function loadTrack(listener, title, header, quiet, sounds, cues, position) {
+  unloadTrack();
+
+  // Een Blob verwijst naar zijn delen; de stilte staat dus maar een keer in het geheugen.
+  const quietBlob = new Blob([quiet]);
+  const soundBlobs = sounds.map(sound => new Blob([sound]));
+  const parts = [header];
+  for (const { sound, quietBytes } of cues) {
+    parts.push(soundBlobs[sound]);
+    for (let left = quietBytes; left > 0; left -= quietBlob.size) {
+      parts.push(left < quietBlob.size ? quietBlob.slice(0, left) : quietBlob);
+    }
+  }
+
+  const audio = new Audio(URL.createObjectURL(new Blob(parts, { type: 'audio/wav' })));
+  audio.preload = 'auto';
+  audio.addEventListener('loadedmetadata', () => audio.currentTime = position, { once: true });
+  const report = playing => {
+    if (audio === track && !audio.ended && playing !== trackShouldPlay) {
+      trackShouldPlay = playing;
+      listener.invokeMethodAsync('OnTrackToggled', playing);
+    }
+  };
+  audio.addEventListener('play', () => report(true));
+  audio.addEventListener('pause', () => report(false));
+  // Anders begint het schema opnieuw als iemand op het vergrendelscherm nog eens op afspelen tikt.
+  audio.addEventListener('ended', () => audio === track && unloadTrack());
+  track = audio;
+  document.addEventListener('click', playInTap, true);
+
+  if (navigator.mediaSession) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Runners App' });
+    navigator.mediaSession.setActionHandler('nexttrack', () => listener.invokeMethodAsync('OnTrackSkipped'));
+  }
+}
+
+export async function playTrack(position) {
+  if (!track) {
+    return false;
+  }
+
+  // Een klein verschil laten staan: springen hoor je, een halve seconde niet.
+  if (Math.abs(track.currentTime - position) > 0.5) {
+    track.currentTime = position;
+  }
+
+  return await startTrack();
+}
+
+export function pauseTrack() {
+  trackShouldPlay = false;
+  track?.pause();
+}
+
+export function unloadTrack() {
+  const audio = track;
+  track = null;
+  trackShouldPlay = false;
+  document.removeEventListener('click', playInTap, true);
+  if (audio) {
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    audio.removeAttribute('src');
+    audio.load();
+    navigator.mediaSession?.setActionHandler('nexttrack', null);
+  }
+}

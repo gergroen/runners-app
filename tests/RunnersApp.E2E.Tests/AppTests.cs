@@ -339,6 +339,77 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Interval_schedule_plays_as_one_sound_for_a_locked_screen()
+    {
+        await RecordWhistlesAsync();
+        await _page.AddInitScriptAsync("""
+            const create = URL.createObjectURL;
+            URL.createObjectURL = blob => { window.trackBlob = blob; return create.call(URL, blob); };
+            const play = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function () { window.track = this; return play.call(this); };
+            """);
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByLabel("Warming-up").FillAsync("0:05");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" }).GetByLabel("Lengte").FillAsync("0:20");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await Expect(_page.GetByLabel("Ook met scherm op slot")).ToHaveCountAsync(0);
+        await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
+        await _page.GetByLabel("Ook met scherm op slot").CheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
+        await _page.WaitForFunctionAsync("() => window.track && !track.paused && track.currentTime > 0.5");
+
+        // Wat de browser echt afspeelt: op welke seconden begint een fluitje?
+        var starts = await _page.EvaluateAsync<double[]>("""
+            async () => {
+              const audio = await new OfflineAudioContext(1, 1, 11025).decodeAudioData(await window.trackBlob.arrayBuffer());
+              const starts = [];
+              let last = -Infinity;
+              audio.getChannelData(0).forEach((value, i) => {
+                const second = i / audio.sampleRate;
+                if (Math.abs(value) > 0.05) {
+                  if (second - last > 2) starts.push(second);
+                  last = second;
+                }
+              });
+              return [...starts, audio.duration];
+            }
+            """);
+        double[] expected = [0, 5, 25, 30, 32.5];
+        Assert.Equal(expected.Length, starts.Length);
+        Assert.All(expected.Zip(starts), pair => Assert.Equal(pair.First, pair.Second, 0.05));
+
+        // Zonder kijken door: het blok wisselt vanzelf, en overslaan laat het geluid meespringen.
+        await Expect(Block("Tempo")).ToBeVisibleAsync(new() { Timeout = 8_000 });
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Volgend blok" }).ClickAsync();
+        await Expect(Block("Herstel")).ToBeVisibleAsync();
+        await _page.WaitForFunctionAsync("() => track.currentTime >= 25 && track.currentTime < 28");
+
+        // Pauze op het vergrendelscherm zet ook het schema stil, en verder gaan start het weer.
+        await _page.EvaluateAsync("track.pause()");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
+        await _page.EvaluateAsync("track.play()");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Pauze" })).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await _page.WaitForFunctionAsync("() => track.paused");
+
+        await ReloadAsync();
+        await Expect(_page.GetByText("Je vorige schema was niet afgerond.")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Verder" }).ClickAsync();
+        await _page.WaitForFunctionAsync("() => window.track && !track.paused && track.currentTime > 25");
+        await Expect(Block("Schema klaar")).ToBeVisibleAsync(new() { Timeout = 8_000 });
+
+        // Het laatste fluitje klinkt nog uit, daarna is het geluid opgeruimd. Nergens een tweede geluidsbron of GPS.
+        await _page.WaitForFunctionAsync("() => !track.hasAttribute('src')");
+        Assert.Equal(0, await _page.EvaluateAsync<int>("window.whistles.length"));
+        Assert.Null(await _page.EvaluateAsync<string?>("sessionStorage.getItem('gps')"));
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Sluiten" }).ClickAsync();
+        await Expect(_page.GetByLabel("Loop ook opnemen")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
     public async Task Backup_restores_everything_after_wiping()
     {
         await OpenAsync();

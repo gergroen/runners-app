@@ -1,6 +1,7 @@
 using Microsoft.JSInterop;
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Web.Services;
@@ -24,6 +25,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     /// <summary>Alleen het schema met fluitje: geen GPS, en na afloop wordt er niets bewaard.</summary>
     public bool ScheduleOnly { get; private set; }
 
+    /// <summary>Het fluitje speelt als een doorlopend geluid, zodat de telefoon op slot mag.</summary>
+    public bool ScreenOff { get; private set; }
+
     /// <summary>Een schema zonder opname is tot het eind gelopen; er valt niets meer te doen dan sluiten.</summary>
     public bool IsDone => ScheduleOnly && Intervals is { Current: null };
 
@@ -35,6 +39,31 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     public bool IsActive => Recorder is not null;
 
     public TimeSpan ActiveTime => Recorder?.ActiveTime(time.GetUtcNow()) ?? TimeSpan.Zero;
+
+    private DotNetObjectReference<RecordingSession> Self => _self ??= DotNetObjectReference.Create(this);
+
+    /// <summary>
+    /// Zet voor een nieuwe start het geluid klaar waarmee de telefoon op slot mag, of ruimt het op. Dit
+    /// moet voor de tik op Start gebeuren: een browser laat geluid alleen vanuit een tik beginnen.
+    /// </summary>
+    /// <param name="plan">Het schema, of <c>null</c> om met het scherm aan te lopen.</param>
+    public async Task PrepareScreenOffAsync(IntervalPlan? plan)
+    {
+        if (IsActive)
+        {
+            return;
+        }
+
+        ScreenOff = plan is not null;
+        if (plan is null)
+        {
+            await device.UnloadTrackAsync();
+        }
+        else
+        {
+            await device.LoadTrackAsync(Self, plan.Name, WhistleTrack.For(plan), TimeSpan.Zero);
+        }
+    }
 
     /// <param name="plan">Schema voor een nieuwe opname; bij verdergaan telt het schema dat al loopt.</param>
     /// <param name="scheduleOnly">Loop alleen het schema, zonder GPS en zonder iets te bewaren.</param>
@@ -51,14 +80,17 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         Recorder.Start(time.GetUtcNow());
         Problem = null;
         ScheduleBlockEnd();
-        if (ScheduleOnly)
+        if (ScreenOff)
+        {
+            await PlayTrackAsync();
+        }
+        else if (ScheduleOnly)
         {
             await device.KeepAwakeAsync();
         }
         else
         {
-            _self ??= DotNetObjectReference.Create(this);
-            await device.WatchPositionAsync(_self);
+            await device.WatchPositionAsync(Self);
         }
 
         Changed?.Invoke();
@@ -73,6 +105,10 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     {
         Recorder?.Pause(time.GetUtcNow());
         ScheduleBlockEnd();
+        if (ScreenOff)
+        {
+            await device.PauseTrackAsync();
+        }
 
         // Eerst bewaren: vanaf hier mag de app elk moment worden weggeveegd.
         await SaveDraftAsync();
@@ -92,8 +128,15 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         if (draft.Intervals is { } intervals)
         {
             Intervals = new IntervalProgress(intervals);
-            ScheduleOnly = draft.ScheduleOnly;
-            await device.EnableSoundAsync();
+            (ScheduleOnly, ScreenOff) = (draft.ScheduleOnly, draft.ScreenOff);
+            if (ScreenOff)
+            {
+                await device.LoadTrackAsync(Self, Intervals.Plan.Name, WhistleTrack.For(Intervals.Plan), Intervals.Position(ActiveTime));
+            }
+            else
+            {
+                await device.EnableSoundAsync();
+            }
         }
 
         Changed?.Invoke();
@@ -131,6 +174,11 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         if (Recorder is { State: RecorderState.Running } && Intervals is not null)
         {
             Intervals.Skip(ActiveTime, Recorder.DistanceMeters);
+            if (ScreenOff)
+            {
+                await PlayTrackAsync();
+            }
+
             await StartBlockAsync();
         }
     }
@@ -170,6 +218,23 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         Changed?.Invoke();
     }
 
+    /// <summary>Pauze of verder vanaf het vergrendelscherm, of een telefoontje dat het geluid onderbreekt.</summary>
+    [JSInvokable]
+    public async Task OnTrackToggled(bool playing)
+    {
+        if (playing && Recorder is { State: RecorderState.Paused } && !IsDone)
+        {
+            await StartAsync();
+        }
+        else if (!playing && Recorder is { State: RecorderState.Running })
+        {
+            await PauseAsync();
+        }
+    }
+
+    [JSInvokable]
+    public Task OnTrackSkipped() => SkipBlockAsync();
+
     public void Dispose()
     {
         _blockTimer?.Dispose();
@@ -178,9 +243,10 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     private async Task ResetAsync()
     {
-        (Recorder, Intervals, ScheduleOnly, Problem, IsMuted) = (null, null, false, null, false);
+        (Recorder, Intervals, ScheduleOnly, ScreenOff, Problem, IsMuted) = (null, null, false, false, null, false);
         ScheduleBlockEnd();
         await device.DisableSoundAsync();
+        await device.UnloadTrackAsync();
         Changed?.Invoke();
     }
 
@@ -252,9 +318,21 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         _blockTimer.Change(left is { } wait ? wait + TimeSpan.FromMilliseconds(1) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>Speelt het geluid van het schema vanaf het huidige moment.</summary>
+    private async Task PlayTrackAsync()
+    {
+        if (Intervals is not null)
+        {
+            // Een tweede geluidsbron kan het doorspelen op een vergrendelde telefoon in de weg zitten.
+            await device.DisableSoundAsync();
+            IsMuted = !await device.PlayTrackAsync(Intervals.Position(ActiveTime));
+        }
+    }
+
     private async Task WhistleAsync()
     {
-        if (Intervals is null)
+        // Met het scherm op slot zit het fluitje al in het geluid dat speelt.
+        if (Intervals is null || ScreenOff)
         {
             return;
         }
@@ -282,7 +360,8 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         _lastDraft = time.GetUtcNow();
         try
         {
-            await data.SaveDraftAsync(Recorder.ToTrack(), ActiveTime, Intervals?.State, ScheduleOnly);
+            await data.SaveDraftAsync(new RecordingDraft(
+                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff));
         }
         catch (StorageException e)
         {

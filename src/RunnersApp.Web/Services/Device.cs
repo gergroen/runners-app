@@ -63,6 +63,28 @@ public sealed class Device(IJSRuntime js)
     /// <returns><c>false</c> als de browser het geluid tegenhoudt.</returns>
     public async Task<bool> PlaySoundAsync(float[] samples, int sampleRate) =>
         await (await _module.Value).InvokeAsync<bool>("playSound", MemoryMarshal.AsBytes(samples.AsSpan()).ToArray(), sampleRate);
+
+    /// <summary>
+    /// Zet het geluid van een heel schema klaar. Het begint in de tik op een knop met <c>data-play-track</c>,
+    /// of met <see cref="PlayTrackAsync"/>.
+    /// </summary>
+    public async Task LoadTrackAsync(DotNetObjectReference<RecordingSession> listener, string title, WhistleTrack track, TimeSpan position)
+    {
+        byte[][] sounds = [.. track.Cues.Select(c => c.Sound).Distinct()];
+        var cues = track.Cues.Select(c => new TrackCue(Array.IndexOf(sounds, c.Sound), c.QuietBytes)).ToArray();
+        await (await _module.Value).InvokeVoidAsync(
+            "loadTrack", listener, title, track.Header, WhistleTrack.Quiet, sounds, cues, position.TotalSeconds);
+    }
+
+    /// <returns><c>false</c> als de browser het geluid tegenhoudt.</returns>
+    public async Task<bool> PlayTrackAsync(TimeSpan position) =>
+        await (await _module.Value).InvokeAsync<bool>("playTrack", position.TotalSeconds);
+
+    public async Task PauseTrackAsync() => await (await _module.Value).InvokeVoidAsync("pauseTrack");
+
+    public async Task UnloadTrackAsync() => await (await _module.Value).InvokeVoidAsync("unloadTrack");
+
+    private sealed record TrackCue(int Sound, int QuietBytes);
 }
 
 internal static class FileNames

@@ -19,7 +19,7 @@
     }
     @if (Session.IsMuted)
     {
-        <p class="message error" role="alert">Je browser houdt het fluitje tegen. Tik ergens op het scherm om het geluid weer aan te zetten.</p>
+        <p class="message error" role="alert">Je browser houdt het fluitje tegen. @(Session.ScreenOff ? "Tik op Pauze en daarna op Verder." : "Tik ergens op het scherm om het geluid weer aan te zetten.")</p>
     }
     @if (Session.Intervals is { } intervals)
     {
@@ -53,7 +53,7 @@
             }
             else if (Session.Recorder?.State == RecorderState.Paused)
             {
-                <button class="button big" type="button" @onclick="() => Session.StartAsync()">Verder</button>
+                <button class="button big" type="button" data-play-track @onclick="() => Session.StartAsync()">Verder</button>
                 @if (Session.ScheduleOnly)
                 {
                     <button class="button big danger" type="button" @onclick="CloseAsync">Stoppen</button>
@@ -61,7 +61,7 @@
             }
             else
             {
-                <button class="button big" type="button" @onclick="StartAsync">Start</button>
+                <button class="button big" type="button" data-play-track @onclick="StartAsync">Start</button>
             }
         </div>
     </section>
@@ -83,9 +83,16 @@
                 <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>
                 <p class="muted small">Bij elke wissel hoor je een fluitje. Een keer lang: tempo. Twee keer kort: rustig aan. Drie keer: klaar. Zet het volume hard genoeg, en op een iPhone de stille modus uit.</p>
                 <label class="check">
-                    <input type="checkbox" @bind="_record" />
+                    <input type="checkbox" @bind="_record" @bind:after="PrepareScreenOffAsync" />
                     <span>Loop ook opnemen<br /><span class="muted small">Zet dit uit als je alleen het schema met het fluitje wilt. De app gebruikt dan geen GPS en bewaart niets.@(_plan.TotalTime is null ? " Dit schema heeft blokken op afstand: tik zelf op Volgend blok als je er bent." : "")</span></span>
                 </label>
+                @if (!_record && WhistleTrack.Supports(_plan))
+                {
+                    <label class="check">
+                        <input type="checkbox" @bind="_screenOff" @bind:after="PrepareScreenOffAsync" />
+                        <span>Ook met scherm op slot<br /><span class="muted small">Het schema speelt dan als een muzieknummer, zodat je telefoon in je zak kan. Muziek uit een andere app stopt waarschijnlijk.</span></span>
+                    </label>
+                }
             }
             <div class="row">
                 @if (_plan is not null)
@@ -124,7 +131,11 @@
             </div>
         </section>
     }
-    @if (WithoutGps)
+    @if (Session.ScreenOff)
+    {
+        <p class="muted small">Je telefoon mag op slot, maar sluit de app niet af. Pauzeren en naar het volgende blok gaan kan ook op het vergrendelscherm.</p>
+    }
+    else if (WithoutGps)
     {
         <p class="muted small">Houd de app open en het scherm aan, anders klinkt het fluitje niet op tijd.</p>
     }
@@ -146,6 +157,7 @@
 
     // Niet onthouden: wie dat vergeet, zou een volgende loop ongemerkt niet opnemen.
     private bool _record = true;
+    private bool _screenOff;
 
     [SupplyParameterFromQuery(Name = "schema")] public Guid? PlanId { get; set; }
 
@@ -180,6 +192,7 @@
         else if (!Session.IsActive)
         {
             await Device.DisableSoundAsync();
+            await Session.PrepareScreenOffAsync(null);
         }
     }
 
@@ -193,7 +206,12 @@
         {
             await Device.EnableSoundAsync();
         }
+
+        await PrepareScreenOffAsync();
     }
+
+    private Task PrepareScreenOffAsync() =>
+        Session.PrepareScreenOffAsync(_screenOff && !_record && _plan is not null && WhistleTrack.Supports(_plan) ? _plan : null);
 
     private async Task StartAsync()
     {

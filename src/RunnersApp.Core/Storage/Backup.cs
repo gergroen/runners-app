@@ -19,12 +19,14 @@ public sealed record AppSettings
 /// <param name="SavedAt">Moment van bewaren.</param>
 /// <param name="Intervals">Het schema dat meeloopt.</param>
 /// <param name="ScheduleOnly">Alleen het schema met fluitje, zonder GPS en zonder activiteit na afloop.</param>
+/// <param name="ScreenOff">Het fluitje speelt als een doorlopend geluid, zodat het scherm op slot mag.</param>
 public sealed record RecordingDraft(
     string Track,
     TimeSpan Active,
     DateTimeOffset SavedAt,
     IntervalState? Intervals = null,
-    bool ScheduleOnly = false);
+    bool ScheduleOnly = false,
+    bool ScreenOff = false);
 
 public sealed record Backup
 {
