@@ -1,0 +1,44 @@
+@* Het huidige blok tijdens een opname, groot genoeg om in een oogopslag te lezen. *@
+<section class="card recorder" aria-label="Intervalschema">
+    @if (Progress.Current is { } step)
+    {
+        <div>
+            <h2>@step.Block.Kind.Name()</h2>
+            <p class="clock">@(Progress.TimeLeft(Active) is { } time ? Dutch.Duration(RoundUp(time)) : Dutch.Meters(Progress.MetersLeft(Meters ?? 0) ?? 0))</p>
+            <p class="muted">@(step.Round > 0 && Progress.Plan.Repeats > 1 ? $"Ronde {step.Round} van {Progress.Plan.Repeats}" : Progress.Plan.Name)</p>
+        </div>
+        <dl class="tiles">
+            @if (step.Block.Pace is { } pace)
+            {
+                <div><dt>Doeltempo</dt><dd>@Dutch.Pace(pace)</dd></div>
+            }
+            @if (Meters is { } meters)
+            {
+                <div><dt>Tempo in dit blok</dt><dd>@Dutch.Pace(Progress.Pace(Active, meters))</dd></div>
+            }
+            <div><dt>Hierna</dt><dd>@(Progress.Next is { } next ? $"{next.Block.Kind.Name()} {next.Block.Length}" : "Klaar")</dd></div>
+        </dl>
+    }
+    else
+    {
+        <div>
+            <h2>Schema klaar</h2>
+            @if (Meters is not null)
+            {
+                <p class="muted">De opname loopt door tot je op Pauze tikt.</p>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IntervalProgress Progress { get; set; } = null!;
+
+    [Parameter, EditorRequired] public TimeSpan Active { get; set; }
+
+    /// <summary>Gelopen afstand, of <c>null</c> als er geen GPS meeloopt.</summary>
+    [Parameter, EditorRequired] public double? Meters { get; set; }
+
+    // Aftellen: een blok van 1:00 begint op 1:00 en niet op 0:59.
+    private static TimeSpan RoundUp(TimeSpan time) => TimeSpan.FromSeconds(Math.Ceiling(time.TotalSeconds));
+}

@@ -4,4 +4,7 @@
     <IsTrimmable>true</IsTrimmable>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RunnersApp.Core.Tests" />
+  </ItemGroup>
 </Project>

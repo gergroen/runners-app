@@ -1,6 +1,6 @@
 // Gebaseerd op de Blazor PWA-template (https://aka.ms/blazor-offline-considerations).
 // Afwijkingen: adressen volgen de map waarin de app staat, bijwerken op verzoek, en het
-// ontvangen van GPX-bestanden via het deelmenu van de telefoon (share_target).
+// ontvangen van bestanden via het deelmenu van de telefoon (share_target).
 
 self.importScripts('./service-worker-assets.js');
 self.addEventListener('install', event => event.waitUntil(onInstall()));
@@ -55,12 +55,15 @@ async function fromCache(request, url) {
 
 async function receiveShare(request) {
   const form = await request.formData();
+  // Het veld heet nog 'gpx': Android werkt het manifest van een geinstalleerde app pas later bij.
   const files = form.getAll('gpx').filter(file => file instanceof File && file.size > 0);
   const content = {
     text: ['title', 'text', 'url'].map(name => form.get(name)).filter(Boolean).join(' ') || null,
-    files: await Promise.all(files.map(async file => ({ name: file.name, content: await file.text() })))
+    names: files.map(file => file.name)
   };
+  await caches.delete('shared-inbox');
   const inbox = await caches.open('shared-inbox');
+  await Promise.all(files.map((file, index) => inbox.put(`file-${index}`, new Response(file))));
   await inbox.put('content', new Response(JSON.stringify(content), { headers: { 'Content-Type': 'application/json' } }));
   return Response.redirect(new URL('importeren?gedeeld=1', baseUrl).href, 303);
 }

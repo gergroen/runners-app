@@ -25,6 +25,11 @@
                 {
                     <div><dt>Hoogtemeters</dt><dd>@Dutch.Meters(activity.ElevationGainMeters)</dd></div>
                 }
+                @if (activity.HeartRate is { } heartRate)
+                {
+                    <div><dt>Gemiddelde hartslag</dt><dd>@heartRate.Average</dd></div>
+                    <div><dt>Hoogste hartslag</dt><dd>@heartRate.Max</dd></div>
+                }
                 @if (activity.Elapsed is { } elapsed && elapsed - activity.Duration > TimeSpan.FromSeconds(30))
                 {
                     <div><dt>Met pauzes</dt><dd>@Dutch.Duration(elapsed)</dd></div>

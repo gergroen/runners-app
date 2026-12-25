@@ -38,7 +38,7 @@
     </section>
     <section class="card stack">
         <h2>Alles wissen</h2>
-        <p>Verwijdert alle activiteiten, routes en instellingen van dit apparaat.</p>
+        <p>Verwijdert alle activiteiten, routes, schema's en instellingen van dit apparaat.</p>
         <div class="row"><button class="button danger" type="button" @onclick="ClearAsync">Alles wissen</button></div>
     </section>
 </div>
@@ -64,7 +64,7 @@
             $"runners-app-{Data.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.json",
             "application/json",
             backup.ToJson());
-        return $"Back-up gemaakt met {backup.Activities.Count} activiteiten en {backup.Routes.Count} routes.";
+        return $"Back-up gemaakt met {backup.Activities.Count} activiteiten, {backup.Routes.Count} routes en {backup.Plans.Count} schema's.";
     });
 
     private Task ImportAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
@@ -72,7 +72,7 @@
         using var reader = new StreamReader(e.File.OpenReadStream(MaxBackupSize));
         var backup = Backup.Parse(await reader.ReadToEndAsync());
         await Data.ImportAsync(backup);
-        return $"{backup.Activities.Count} activiteiten en {backup.Routes.Count} routes teruggezet.";
+        return $"{backup.Activities.Count} activiteiten, {backup.Routes.Count} routes en {backup.Plans.Count} schema's teruggezet.";
     });
 
     private Task SetTilesAsync(ChangeEventArgs e) => RunAsync(async () =>
@@ -84,7 +84,7 @@
 
     private async Task ClearAsync()
     {
-        if (await Device.ConfirmAsync("Alle activiteiten, routes en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
+        if (await Device.ConfirmAsync("Alle activiteiten, routes, schema's en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
         {
             await RunAsync(async () =>
             {

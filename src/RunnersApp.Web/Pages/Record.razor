@@ -1,48 +1,110 @@
 @page "/opnemen"
-@implements IDisposable
+@implements IAsyncDisposable
 @inject RecordingSession Session
+@inject RunnersData Data
 @inject Device Device
 @inject NavigationManager Navigation
 
 <PageTitle>Opnemen – Runners App</PageTitle>
 
 <div class="page">
-    <h1 tabindex="-1">Loop opnemen</h1>
+    <h1 tabindex="-1">@(Session.ScheduleOnly ? "Intervalschema" : "Loop opnemen")</h1>
     @if (_restored)
     {
-        <p class="message">Je vorige opname was niet afgerond. Ga verder of bewaar hem.</p>
+        <p class="message">@(Session.ScheduleOnly ? "Je vorige schema was niet afgerond. Ga verder of stop." : "Je vorige opname was niet afgerond. Ga verder of bewaar hem.")</p>
     }
     @if (Session.Problem is { } problem)
     {
         <p class="message error" role="alert">@problem</p>
+    }
+    @if (Session.IsMuted)
+    {
+        <p class="message error" role="alert">Je browser houdt het fluitje tegen. Tik ergens op het scherm om het geluid weer aan te zetten.</p>
+    }
+    @if (Session.Intervals is { } intervals)
+    {
+        <IntervalPanel Progress="intervals" Active="Session.ActiveTime" Meters="@(Session.ScheduleOnly ? null : Distance)" />
     }
     <section class="card recorder">
         <div>
             <p class="muted">Tijd</p>
             <p class="clock" role="timer">@Dutch.Duration(Session.ActiveTime)</p>
         </div>
-        <dl class="tiles">
-            <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
-            <div><dt>Gemiddeld tempo</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
-            <div><dt>GPS</dt><dd>@(Session.Recorder?.LastAccuracyMeters is { } accuracy ? $"± {Dutch.Meters(accuracy)}" : "–")</dd></div>
-        </dl>
-        @switch (Session.Recorder?.State)
+        @if (!WithoutGps)
         {
-            case RecorderState.Running:
-                <button class="button big" type="button" @onclick="Session.PauseAsync">Pauze</button>
-                break;
-            case RecorderState.Paused:
-                <button class="button big" type="button" @onclick="Session.StartAsync">Verder</button>
-                break;
-            default:
-                <button class="button big" type="button" @onclick="Session.StartAsync">Start</button>
-                break;
+            <dl class="tiles">
+                <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
+                <div><dt>Gemiddeld tempo</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
+                <div><dt>GPS</dt><dd>@(Session.Recorder?.LastAccuracyMeters is { } accuracy ? $"± {Dutch.Meters(accuracy)}" : "–")</dd></div>
+            </dl>
         }
+        <div class="row">
+            @if (Session.IsDone)
+            {
+                <button class="button big" type="button" @onclick="CloseAsync">Sluiten</button>
+            }
+            else if (Session.Recorder?.State == RecorderState.Running)
+            {
+                <button class="button big" type="button" @onclick="Session.PauseAsync">Pauze</button>
+                @if (Session.ScheduleOnly)
+                {
+                    <button class="button big quiet" type="button" @onclick="Session.SkipBlockAsync">Volgend blok</button>
+                }
+            }
+            else if (Session.Recorder?.State == RecorderState.Paused)
+            {
+                <button class="button big" type="button" @onclick="() => Session.StartAsync()">Verder</button>
+                @if (Session.ScheduleOnly)
+                {
+                    <button class="button big danger" type="button" @onclick="CloseAsync">Stoppen</button>
+                }
+            }
+            else
+            {
+                <button class="button big" type="button" @onclick="StartAsync">Start</button>
+            }
+        </div>
     </section>
-    @if (Session.Recorder?.State == RecorderState.Paused)
+    @if (!Session.IsActive && _plans is not null)
     {
         <section class="card stack">
-            <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="@_type.Name()" /></label>
+            <label class="field">
+                <span>Intervalschema</span>
+                <select value="@_plan?.Id" @onchange="ChoosePlanAsync">
+                    <option value="">Geen</option>
+                    @foreach (var plan in _plans)
+                    {
+                        <option value="@plan.Id">@plan.Name</option>
+                    }
+                </select>
+            </label>
+            @if (_plan is not null)
+            {
+                <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>
+                <p class="muted small">Bij elke wissel hoor je een fluitje. Een keer lang: tempo. Twee keer kort: rustig aan. Drie keer: klaar. Zet het volume hard genoeg, en op een iPhone de stille modus uit.</p>
+                <label class="check">
+                    <input type="checkbox" @bind="_record" />
+                    <span>Loop ook opnemen<br /><span class="muted small">Zet dit uit als je alleen het schema met het fluitje wilt. De app gebruikt dan geen GPS en bewaart niets.@(_plan.TotalTime is null ? " Dit schema heeft blokken op afstand: tik zelf op Volgend blok als je er bent." : "")</span></span>
+                </label>
+            }
+            <div class="row">
+                @if (_plan is not null)
+                {
+                    <button class="button quiet" type="button" @onclick="TestSoundAsync">Fluitje testen</button>
+                    <a class="button quiet" href="schemas/@_plan.Id">Aanpassen</a>
+                }
+                <a class="button quiet" href="schemas/nieuw">Nieuw schema</a>
+            </div>
+            @if (_silent)
+            {
+                <p class="message error" role="alert">Je browser speelt geen geluid af. Probeer het nog eens, of kijk of geluid voor deze site is toegestaan.</p>
+            }
+        </section>
+    }
+    @if (Session.Recorder?.State == RecorderState.Paused && !Session.ScheduleOnly)
+    {
+        <section class="card stack">
+            <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="@DefaultTitle" /></label>
             <label class="field">
                 <span>Soort</span>
                 <select @bind="_type">
@@ -62,7 +124,14 @@
             </div>
         </section>
     }
-    <p class="muted small">Houd de app open en het scherm aan: een webapp krijgt van je telefoon geen GPS als het scherm uit is. Loop je liever met je telefoon in je zak? Gebruik dan je horloge en importeer het GPX-bestand.</p>
+    @if (WithoutGps)
+    {
+        <p class="muted small">Houd de app open en het scherm aan, anders klinkt het fluitje niet op tijd.</p>
+    }
+    else
+    {
+        <p class="muted small">Houd de app open en het scherm aan: een webapp krijgt van je telefoon geen GPS als het scherm uit is. Loop je liever met je telefoon in je zak? Gebruik dan je horloge en importeer de loop.</p>
+    }
 </div>
 
 @code {
@@ -71,6 +140,18 @@
     private string? _title;
     private ActivityType _type;
     private string? _error;
+    private IReadOnlyList<IntervalPlan>? _plans;
+    private IntervalPlan? _plan;
+    private bool _silent;
+
+    // Niet onthouden: wie dat vergeet, zou een volgende loop ongemerkt niet opnemen.
+    private bool _record = true;
+
+    [SupplyParameterFromQuery(Name = "schema")] public Guid? PlanId { get; set; }
+
+    private string DefaultTitle => Session.Intervals?.Plan.Name ?? _type.Name();
+
+    private bool WithoutGps => Session.IsActive ? Session.ScheduleOnly : _plan is not null && !_record;
 
     private double Distance => Session.Recorder?.DistanceMeters ?? 0;
 
@@ -79,13 +160,49 @@
         Session.Changed += Refresh;
         _timer = new Timer(_ => Refresh(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         _restored = await Session.RestoreAsync();
+        _type = Session.Intervals is null ? ActivityType.Easy : ActivityType.Interval;
+        _plans = await Data.GetPlansAsync();
+        await SelectPlanAsync(PlanId);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Session.Changed -= Refresh;
-        _timer?.Dispose();
+        if (_timer is not null)
+        {
+            await _timer.DisposeAsync();
+        }
+
+        if (Session.IsDone)
+        {
+            await Session.DiscardAsync();
+        }
+        else if (!Session.IsActive)
+        {
+            await Device.DisableSoundAsync();
+        }
     }
+
+    private Task ChoosePlanAsync(ChangeEventArgs e) =>
+        SelectPlanAsync(Guid.TryParse(e.Value as string, out var id) ? id : null);
+
+    private async Task SelectPlanAsync(Guid? id)
+    {
+        (_plan, _silent) = (_plans!.FirstOrDefault(p => p.Id == id), false);
+        if (_plan is not null && !Session.IsActive)
+        {
+            await Device.EnableSoundAsync();
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        _type = _plan is null ? ActivityType.Easy : ActivityType.Interval;
+        await Session.StartAsync(_plan, scheduleOnly: !_record);
+    }
+
+    // Het slotsignaal: daar zitten kort en lang allebei in.
+    private async Task TestSoundAsync() => _silent = !await Device.PlaySoundAsync(Whistle.For(null), Whistle.SampleRate);
 
     private void Refresh() => InvokeAsync(StateHasChanged);
 
@@ -93,7 +210,7 @@
     {
         try
         {
-            var title = string.IsNullOrWhiteSpace(_title) ? _type.Name() : _title.Trim();
+            var title = string.IsNullOrWhiteSpace(_title) ? DefaultTitle : _title.Trim();
             if (await Session.FinishAsync(title, _type) is { } activity)
             {
                 Navigation.NavigateTo($"activiteiten/{activity.Id}");
@@ -112,8 +229,21 @@
     {
         if (await Device.ConfirmAsync("Deze opname weggooien?"))
         {
+            await CloseAsync();
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        try
+        {
             await Session.DiscardAsync();
             (_restored, _error) = (false, null);
+            await SelectPlanAsync(_plan?.Id);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
         }
     }
 }

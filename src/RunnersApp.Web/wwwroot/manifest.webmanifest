@@ -17,7 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Loop opnemen", "url": "opnemen" },
-    { "name": "GPX importeren", "url": "importeren" }
+    { "name": "Importeren", "url": "importeren" }
   ],
   "share_target": {
     "action": "ontvangen",
@@ -28,7 +28,7 @@
       "text": "text",
       "url": "url",
       "files": [
-        { "name": "gpx", "accept": ["application/gpx+xml", "application/xml", "text/xml", "application/octet-stream", ".gpx"] }
+        { "name": "gpx", "accept": ["application/gpx+xml", "application/vnd.garmin.tcx+xml", "application/vnd.ant.fit", "application/xml", "text/xml", "application/zip", "application/gzip", "application/octet-stream", ".gpx", ".tcx", ".fit", ".zip"] }
       ]
     }
   }

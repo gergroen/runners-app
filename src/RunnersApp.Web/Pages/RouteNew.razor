@@ -85,7 +85,7 @@
             _track = new Track(gpx.Track.Points.Select(p => p with { Time = null }));
             _name ??= gpx.Name ?? Path.GetFileNameWithoutExtension(e.File.Name);
         }
-        catch (GpxException exception)
+        catch (ImportException exception)
         {
             _track = null;
             _error = exception.Message;

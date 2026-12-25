@@ -12,6 +12,8 @@ public enum ActivityType
 public enum ActivitySource
 {
     Manual,
+
+    /// <summary>Uit een bestand van een horloge of app (ook FIT en TCX; de naam staat zo in back-ups).</summary>
     Gpx,
     Recorded,
 }
@@ -35,6 +37,8 @@ public sealed record Activity
     public TimeSpan? Elapsed { get; init; }
 
     public double ElevationGainMeters { get; init; }
+
+    public HeartRate? HeartRate { get; init; }
 
     public ActivityType Type { get; init; }
 

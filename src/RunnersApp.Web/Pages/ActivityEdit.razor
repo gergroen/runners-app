@@ -109,7 +109,13 @@
             activity = ActivityFactory.Manual(title, start, kilometers * 1000, duration, _type, notes);
             if (_existing is not null)
             {
-                activity = activity with { Id = _existing.Id };
+                activity = activity with
+                {
+                    Id = _existing.Id,
+                    Source = _existing.Source,
+                    Elapsed = _existing.Elapsed,
+                    HeartRate = _existing.HeartRate,
+                };
             }
         }
 

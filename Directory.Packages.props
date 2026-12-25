@@ -11,5 +11,7 @@
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
+    <!-- Alleen om testbestanden te maken: de app heeft een eigen, veel kleinere lezer (Fit.cs). -->
+    <PackageVersion Include="Garmin.FIT.Sdk" Version="21.223.0" />
   </ItemGroup>
 </Project>

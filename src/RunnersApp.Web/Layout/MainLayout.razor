@@ -13,7 +13,7 @@
 <main>
     @if (Session.IsActive && !OnRecordPage)
     {
-        <p class="message"><a href="opnemen">Je opname is nog bezig. Terug naar de opname</a></p>
+        <p class="message"><a href="opnemen">@(Session.ScheduleOnly ? "Je intervalschema staat nog open. Terug naar het schema" : "Je opname is nog bezig. Terug naar de opname")</a></p>
     }
     <ErrorBoundary @ref="_errors">
         <ChildContent>@Body</ChildContent>

@@ -1,0 +1,263 @@
+@page "/schemas/nieuw"
+@page "/schemas/{Id:guid}"
+@inject RunnersData Data
+@inject Device Device
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">@Heading</h1>
+    @if (_ready)
+    {
+        <form class="stack" @onsubmit="SaveAsync">
+            <section class="card stack">
+                <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="@DefaultName" /></label>
+                <div class="pair">
+                    <label class="field"><span>Warming-up</span><input type="text" @bind="_warmUp" placeholder="geen" /></label>
+                    <label class="field"><span>Cooling-down</span><input type="text" @bind="_coolDown" placeholder="geen" /></label>
+                </div>
+                <p class="muted small">Tijden vul je in als mm:ss, bijvoorbeeld 10:00 of 1:30.</p>
+            </section>
+            <section class="card stack">
+                <h2>Blokken</h2>
+                <label class="field"><span>Aantal herhalingen</span><input type="text" inputmode="numeric" @bind="_repeats" /></label>
+                @for (var i = 0; i < _blocks.Count; i++)
+                {
+                    var block = _blocks[i];
+                    <fieldset class="pair" @key="block">
+                        <legend>Blok @(i + 1)</legend>
+                        <label class="field">
+                            <span>Soort</span>
+                            <select @bind="block.Kind">
+                                <option value="@BlockKind.Fast">@BlockKind.Fast.Name()</option>
+                                <option value="@BlockKind.Recovery">@BlockKind.Recovery.Name()</option>
+                            </select>
+                        </label>
+                        <label class="field"><span>Doeltempo per km</span><input type="text" @bind="block.Pace" placeholder="geen" /></label>
+                        <label class="field"><span>Lengte</span><input type="text" @bind="block.Length" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" /></label>
+                        <label class="field">
+                            <span>Gemeten in</span>
+                            <select @bind="block.Unit">
+                                <option value="@LengthUnit.Time">tijd</option>
+                                <option value="@LengthUnit.Meters">meters</option>
+                            </select>
+                        </label>
+                        @if (_blocks.Count > 1)
+                        {
+                            <button class="button quiet" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => _blocks.Remove(block)">Verwijderen</button>
+                        }
+                    </fieldset>
+                }
+                @if (_blocks.Count < IntervalPlan.MaxBlocks)
+                {
+                    <div class="row"><button class="button quiet" type="button" @onclick="AddBlock">Blok toevoegen</button></div>
+                }
+            </section>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <div class="row">
+                <button class="button" type="submit">Bewaren</button>
+                @if (_existing is not null)
+                {
+                    <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
+                }
+            </div>
+        </form>
+    }
+    else if (_loaded)
+    {
+        <p>Dit schema staat niet op dit apparaat. <a href="opnemen">Terug naar opnemen</a></p>
+    }
+</div>
+
+@code {
+    private const string DefaultName = "Interval";
+    private static readonly TimeSpan FastestPace = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan SlowestPace = TimeSpan.FromMinutes(20);
+
+    private readonly List<BlockInput> _blocks = [];
+    private IntervalPlan? _existing;
+    private string? _name;
+    private string? _warmUp;
+    private string? _coolDown;
+    private string? _repeats;
+    private string? _error;
+    private bool _ready;
+    private bool _loaded;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private string Heading => Id is null ? "Nieuw schema" : "Schema aanpassen";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is { } id)
+        {
+            _existing = (await Data.GetPlansAsync()).FirstOrDefault(p => p.Id == id);
+            _loaded = true;
+            if (_existing is null)
+            {
+                return;
+            }
+        }
+
+        // Een nieuw schema begint met een bruikbaar voorbeeld in plaats van een leeg formulier.
+        var plan = _existing ?? new IntervalPlan
+        {
+            Id = Guid.Empty,
+            Name = "",
+            WarmUp = TimeSpan.FromMinutes(10),
+            Repeats = 6,
+            Blocks = [new(BlockKind.Fast, TimeSpan.FromMinutes(1)), new(BlockKind.Recovery, TimeSpan.FromSeconds(90))],
+            CoolDown = TimeSpan.FromMinutes(5),
+        };
+        _name = plan.Name;
+        _warmUp = Text(plan.WarmUp);
+        _coolDown = Text(plan.CoolDown);
+        _repeats = plan.Repeats.ToString(CultureInfo.InvariantCulture);
+        _blocks.AddRange(plan.Blocks.Select(b => new BlockInput
+        {
+            Kind = b.Kind,
+            Unit = b.Meters is null ? LengthUnit.Time : LengthUnit.Meters,
+            Length = b.Meters is { } meters ? meters.ToString("0", CultureInfo.InvariantCulture) : Text(b.Duration),
+            Pace = Text(b.Pace),
+        }));
+        _ready = true;
+    }
+
+    private void AddBlock() =>
+        _blocks.Add(new BlockInput { Kind = _blocks[^1].Kind == BlockKind.Fast ? BlockKind.Recovery : BlockKind.Fast });
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (Read() is not { } plan)
+        {
+            return;
+        }
+
+        try
+        {
+            await Data.SavePlanAsync(plan);
+            Navigation.NavigateTo($"opnemen?schema={plan.Id}");
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!await Device.ConfirmAsync($"Schema '{_existing!.Name}' verwijderen?"))
+        {
+            return;
+        }
+
+        try
+        {
+            await Data.DeletePlanAsync(_existing.Id);
+            Navigation.NavigateTo("opnemen");
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    /// <returns>Het ingevulde schema, of <c>null</c> met de reden in <see cref="_error"/>.</returns>
+    private IntervalPlan? Read()
+    {
+        if (!TryReadTime(_warmUp, "Warming-up", out var warmUp) || !TryReadTime(_coolDown, "Cooling-down", out var coolDown))
+        {
+            return null;
+        }
+
+        if (!int.TryParse(_repeats, NumberStyles.None, CultureInfo.InvariantCulture, out var repeats)
+            || repeats is < 1 or > IntervalPlan.MaxRepeats)
+        {
+            _error = $"Vul bij het aantal herhalingen een getal in van 1 tot en met {IntervalPlan.MaxRepeats}.";
+            return null;
+        }
+
+        var blocks = new List<IntervalBlock>();
+        foreach (var (input, number) in _blocks.Select((b, i) => (b, i + 1)))
+        {
+            TimeSpan? pace = null;
+            if (!string.IsNullOrWhiteSpace(input.Pace))
+            {
+                if (!Dutch.TryParseDuration(input.Pace, out var value) || value < FastestPace || value > SlowestPace)
+                {
+                    _error = $"Blok {number}: vul het doeltempo in als minuten per kilometer, bijvoorbeeld 4:30.";
+                    return null;
+                }
+
+                pace = value;
+            }
+
+            var inMeters = input.Unit == LengthUnit.Meters;
+            var block = inMeters
+                ? new IntervalBlock(input.Kind, Meters: Dutch.TryParseNumber(input.Length, out var meters) ? meters : 0, Pace: pace)
+                : new IntervalBlock(input.Kind, Dutch.TryParseDuration(input.Length, out var duration) ? duration : TimeSpan.Zero, Pace: pace);
+            if (!block.IsValid)
+            {
+                _error = inMeters
+                    ? $"Blok {number}: vul de afstand in meters in, minstens {Dutch.Meters(IntervalBlock.MinMeters)}."
+                    : $"Blok {number}: vul een tijd in, bijvoorbeeld 1:30. Een blok duurt minstens 5 seconden.";
+                return null;
+            }
+
+            blocks.Add(block);
+        }
+
+        return new IntervalPlan
+        {
+            Id = _existing?.Id ?? Guid.CreateVersion7(),
+            Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
+            WarmUp = warmUp,
+            Repeats = repeats,
+            Blocks = blocks,
+            CoolDown = coolDown,
+        };
+    }
+
+    private bool TryReadTime(string? text, string field, out TimeSpan? time)
+    {
+        time = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (!Dutch.TryParseDuration(text, out var value) || !new IntervalBlock(BlockKind.WarmUp, value).IsValid)
+        {
+            _error = $"{field}: vul een tijd in, bijvoorbeeld 10:00, of laat het leeg.";
+            return false;
+        }
+
+        time = value;
+        return true;
+    }
+
+    private static string Text(TimeSpan? time) => time is { } value ? Dutch.Duration(value) : "";
+
+    private enum LengthUnit
+    {
+        Time,
+        Meters,
+    }
+
+    private sealed class BlockInput
+    {
+        public BlockKind Kind { get; set; }
+
+        public LengthUnit Unit { get; set; }
+
+        public string? Length { get; set; }
+
+        public string? Pace { get; set; }
+    }
+}

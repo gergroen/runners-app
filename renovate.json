@@ -43,7 +43,7 @@
     {
       "groupName": "Testgereedschap",
       "matchManagers": ["nuget"],
-      "matchPackageNames": ["/^xunit/", "/^Microsoft\\.Testing\\./", "Microsoft.Playwright"]
+      "matchPackageNames": ["/^xunit/", "/^Microsoft\\.Testing\\./", "Microsoft.Playwright", "Garmin.FIT.Sdk"]
     },
     {
       "description": "Kleine updates voegen zichzelf samen zodra alle controles groen zijn; de browsertests dekken ook offline gebruik.",

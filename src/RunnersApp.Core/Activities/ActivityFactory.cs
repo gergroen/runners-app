@@ -1,4 +1,5 @@
 using RunnersApp.Core.Tracks;
+using RunnersApp.Core.Workouts;
 
 namespace RunnersApp.Core.Activities;
 
@@ -53,6 +54,28 @@ public static class ActivityFactory
             Notes = notes,
             BestEfforts = ManualBestEfforts(distanceMeters, duration),
         };
+
+    /// <param name="workout">De training uit het bestand.</param>
+    /// <param name="track">Het GPS-spoor, als dat er is: dan komen afstand en tijd daaruit.</param>
+    /// <param name="title">Naam van de activiteit.</param>
+    /// <param name="timeZone">Tijdzone van de loper.</param>
+    public static Activity FromWorkout(Workout workout, Track? track, string title, TimeZoneInfo timeZone)
+    {
+        var startedAt = TimeZoneInfo.ConvertTime(workout.StartedAt!.Value, timeZone);
+        var activity = track is { HasTime: true }
+            ? FromTrack(track, title, ActivityType.Easy, ActivitySource.Gpx, timeZone)
+            : Manual(title, startedAt, workout.DistanceMeters, workout.Duration, ActivityType.Easy);
+
+        // De start van het horloge, niet die van het spoor: GPS komt soms pas na een paar minuten.
+        // Zo herkent de app dezelfde loop ook als hij nog eens wordt aangeboden.
+        return activity with
+        {
+            StartedAt = startedAt,
+            Source = ActivitySource.Gpx,
+            Elapsed = activity.Elapsed ?? workout.Elapsed,
+            HeartRate = workout.HeartRate,
+        };
+    }
 
     /// <summary>
     /// Zonder GPS-spoor is alleen de totaaltijd bekend. Die telt als record voor een afstand die

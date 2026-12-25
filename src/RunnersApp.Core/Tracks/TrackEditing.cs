@@ -2,6 +2,24 @@ namespace RunnersApp.Core.Tracks;
 
 public static class TrackEditing
 {
+    /// <summary>Horloges slaan soms een hoogte over; de vorige waarde is dan de beste schatting.</summary>
+    internal static List<TrackPoint> FillElevation(List<TrackPoint> points)
+    {
+        var last = points.Find(p => p.Elevation is not null).Elevation;
+        if (last is null)
+        {
+            return points;
+        }
+
+        for (var i = 0; i < points.Count; i++)
+        {
+            last = points[i].Elevation ?? last;
+            points[i] = points[i] with { Elevation = last };
+        }
+
+        return points;
+    }
+
     private const double MetersPerDegree = 111_195;
 
     /// <summary>Laat punten weg die minder dan <paramref name="toleranceMeters"/> aan de lijn toevoegen (Douglas-Peucker).</summary>

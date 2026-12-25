@@ -1,52 +1,30 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using RunnersApp.Core.Activities;
 
 namespace RunnersApp.Core.Tracks;
 
-public sealed record GpxDocument(string? Name, Track Track);
-
-public sealed class GpxException : Exception
-{
-    public GpxException()
-    {
-    }
-
-    public GpxException(string message)
-        : base(message)
-    {
-    }
-
-    public GpxException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
-}
+/// <param name="Name">Naam van het spoor of de route.</param>
+/// <param name="Track">Het spoor.</param>
+/// <param name="Sport">De sport zoals het bestand die noemt, bijvoorbeeld <c>running</c>.</param>
+/// <param name="HeartRate">Hartslag, als het horloge die meestuurt.</param>
+public sealed record GpxDocument(string? Name, Track Track, string? Sport = null, HeartRate? HeartRate = null);
 
 /// <summary>Leest en schrijft GPX, het bestandsformaat dat afstandmeten.nl, RunnerMaps en sporthorloges delen.</summary>
 public static class Gpx
 {
     private static readonly XNamespace Namespace = "http://www.topografix.com/GPX/1/1";
 
-    /// <exception cref="GpxException">Het bestand is geen bruikbare GPX; de melding is voor de gebruiker.</exception>
-    public static GpxDocument Read(string xml)
-    {
-        XElement root;
-        try
-        {
-            // Geen DTD's of externe verwijzingen: het bestand komt van buiten.
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-            using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF', ' ', '\r', '\n', '\t')), settings);
-            root = XDocument.Load(reader).Root!;
-        }
-        catch (XmlException e)
-        {
-            throw new GpxException("Dit is geen geldig GPX-bestand.", e);
-        }
+    /// <exception cref="ImportException">Het bestand is geen bruikbare GPX; de melding is voor de gebruiker.</exception>
+    public static GpxDocument Read(string xml) => Read(SafeXml.Load(xml, "GPX"));
 
+    /// <inheritdoc cref="Read(string)"/>
+    internal static GpxDocument Read(XElement root)
+    {
         if (root.Name.LocalName != "gpx")
         {
-            throw new GpxException("Dit is geen GPX-bestand.");
+            throw new ImportException("Dit is geen GPX-bestand.");
         }
 
         // Liever het gelopen spoor (trk); een geplande route (rte) alleen als dat ontbreekt.
@@ -58,7 +36,7 @@ public static class Gpx
 
         if (points.Count < 2)
         {
-            throw new GpxException("In dit GPX-bestand staat geen route of spoor.");
+            throw new ImportException("In dit GPX-bestand staat geen route of spoor.");
         }
 
         points[0] = points[0] with { StartsSegment = false };
@@ -66,7 +44,12 @@ public static class Gpx
             ?? Text(Elements(root, "rte").FirstOrDefault(), "name")
             ?? Text(Elements(root, "metadata").FirstOrDefault(), "name")
             ?? Text(root, "name");
-        return new GpxDocument(name, new Track(FillElevation(points)));
+        var beats = Elements(root, "trk").Descendants().Where(e => e.Name.LocalName == "hr").Select(e => TryNumber(e.Value, out var bpm) ? bpm : 0);
+        return new GpxDocument(
+            name,
+            new Track(TrackEditing.FillElevation(points)),
+            Text(Elements(root, "trk").FirstOrDefault(), "type"),
+            HeartRate.From(beats));
     }
 
     public static string Write(string name, Track track)
@@ -119,24 +102,6 @@ public static class Gpx
             yield return new TrackPoint(latitude, longitude, elevation, time, startsSegment);
             startsSegment = false;
         }
-    }
-
-    // Horloges slaan soms een hoogte over; de vorige waarde is dan de beste schatting.
-    private static List<TrackPoint> FillElevation(List<TrackPoint> points)
-    {
-        var last = points.Find(p => p.Elevation is not null).Elevation;
-        if (last is null)
-        {
-            return points;
-        }
-
-        for (var i = 0; i < points.Count; i++)
-        {
-            last = points[i].Elevation ?? last;
-            points[i] = points[i] with { Elevation = last };
-        }
-
-        return points;
     }
 
     // GPX 1.0 en 1.1 verschillen alleen in namespace; vergelijk daarom op naam.

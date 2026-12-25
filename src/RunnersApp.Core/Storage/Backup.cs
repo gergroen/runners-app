@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using RunnersApp.Core.Activities;
+using RunnersApp.Core.Intervals;
 using RunnersApp.Core.Routes;
 using RunnersApp.Core.Sharing;
 using RunnersApp.Core.Tracks;
@@ -13,7 +14,17 @@ public sealed record AppSettings
     public bool ShowMapTiles { get; init; }
 }
 
-public sealed record RecordingDraft(string Track, TimeSpan Active, DateTimeOffset SavedAt);
+/// <param name="Track">Het spoor tot nu toe; leeg als er alleen een schema loopt.</param>
+/// <param name="Active">Looptijd zonder pauzes.</param>
+/// <param name="SavedAt">Moment van bewaren.</param>
+/// <param name="Intervals">Het schema dat meeloopt.</param>
+/// <param name="ScheduleOnly">Alleen het schema met fluitje, zonder GPS en zonder activiteit na afloop.</param>
+public sealed record RecordingDraft(
+    string Track,
+    TimeSpan Active,
+    DateTimeOffset SavedAt,
+    IntervalState? Intervals = null,
+    bool ScheduleOnly = false);
 
 public sealed record Backup
 {
@@ -26,6 +37,8 @@ public sealed record Backup
     public IReadOnlyList<Activity> Activities { get; init; } = [];
 
     public IReadOnlyList<SavedRoute> Routes { get; init; } = [];
+
+    public IReadOnlyList<IntervalPlan> Plans { get; init; } = [];
 
     /// <summary>GPS-sporen (<see cref="TrackCodec"/>) per activiteit of route.</summary>
     public IReadOnlyDictionary<Guid, string> Tracks { get; init; } = new Dictionary<Guid, string>();
@@ -61,6 +74,11 @@ public sealed record Backup
             _ = TrackCodec.Decode(track);
         }
 
+        if (!backup.Plans.All(p => p.IsValid))
+        {
+            throw new FormatException("In deze back-up staat een beschadigd intervalschema.");
+        }
+
         return backup;
     }
 }
@@ -74,6 +92,7 @@ public sealed record Backup
 [JsonSerializable(typeof(SavedRoute))]
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(RecordingDraft))]
+[JsonSerializable(typeof(IntervalPlan[]))]
 [JsonSerializable(typeof(Backup))]
 [JsonSerializable(typeof(ShareCard))]
 public sealed partial class RunnersJsonContext : JsonSerializerContext;

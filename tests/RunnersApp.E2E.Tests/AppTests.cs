@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using RunnersApp.Core.Storage;
+using RunnersApp.Core.Tests;
 using RunnersApp.Core.Tracks;
 using static Microsoft.Playwright.Assertions;
 
@@ -148,7 +149,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Gpx_from_the_phones_share_menu_arrives()
+    public async Task Files_from_the_phones_share_menu_arrive()
     {
         await OpenAsync();
         await WaitForOfflineAsync();
@@ -158,21 +159,64 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         // Bootst na wat Android doet bij delen: een formulier posten naar het share_target.
         await _page.EvaluateAsync(
             """
-            gpx => {
+            ([gpx, fit]) => {
               const form = Object.assign(document.createElement('form'), { action: 'ontvangen', method: 'post', enctype: 'multipart/form-data' });
-              const input = Object.assign(document.createElement('input'), { type: 'file', name: 'gpx' });
+              const input = Object.assign(document.createElement('input'), { type: 'file', name: 'gpx', multiple: true });
               const data = new DataTransfer();
               data.items.add(new File([gpx], 'route.gpx', { type: 'application/gpx+xml' }));
+              data.items.add(new File([Uint8Array.from(atob(fit), c => c.charCodeAt(0))], 'loop.fit', { type: 'application/octet-stream' }));
               input.files = data.files;
               form.append(input);
               document.body.append(form);
               form.submit();
             }
             """,
-            Encoding.UTF8.GetString(GpxFile("Gedeelde loop", 5_200).Buffer));
+            new[] { Encoding.UTF8.GetString(GpxFile("Gedeelde loop", 5_200).Buffer), Convert.ToBase64String(WatchFiles.Fit(WatchRun(5_200))) });
 
-        await Expect(Heading("GPX importeren")).ToBeVisibleAsync();
-        await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Gedeelde loop");
+        await Expect(Heading("Importeren")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("2 gevonden, 0 daarvan staan er al")).ToBeVisibleAsync();
+        await Expect(_page.GetByLabel("Naam").First).ToHaveValueAsync("Avondloop");
+        await Expect(_page.GetByLabel("Naam").Last).ToHaveValueAsync("Gedeelde loop");
+    }
+
+    [Fact]
+    public async Task Garmin_zip_with_fit_file_becomes_a_run_with_heart_rate()
+    {
+        await OpenAsync("importeren");
+        await _page.GetByText("Garmin", new() { Exact = true }).ClickAsync();
+        await Expect(_page.GetByText("Klik op het tandwiel")).ToBeVisibleAsync();
+        await _page.GetByLabel("Bestanden").SetInputFilesAsync(ZipFile("123.zip", WatchFiles.Zip(("123_ACTIVITY.fit", WatchFiles.Fit(WatchRun(5_200))))));
+        await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Avondloop");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+
+        await Expect(Heading("Avondloop")).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Avondloop" })).ToBeVisibleAsync();
+        await Expect(_page.GetByText("151", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.GetByText("5:00 /km").First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Apple_health_export_adds_only_new_runs()
+    {
+        // Groter dan een stuk van PickedFileStream, zodat het lezen echt in delen gaat.
+        var filler = new byte[3 * 1024 * 1024];
+        new Random(1).NextBytes(filler);
+        var export = WatchFiles.AppleExport(Gpx.Write("Route", new Track(WatchRun(4_700, Start.AddMinutes(2)))), measurements: 200_000, ("apple_health_export/ecg.bin", filler));
+        await OpenAsync("importeren");
+        await _page.GetByLabel("Bestanden").SetInputFilesAsync(ZipFile("export.zip", export));
+
+        await Expect(_page.GetByText("2 gevonden, 0 daarvan staan er al")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Expect(_page.GetByText("Een training is geen hardlopen en doet niet mee.")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "2 bewaren" }).ClickAsync();
+        await Expect(Heading("Activiteiten")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Ochtendloop" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Ochtendloop" })).ToBeVisibleAsync();
+
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Activiteiten" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Importeren" }).ClickAsync();
+        await _page.GetByLabel("Bestanden").SetInputFilesAsync(ZipFile("export.zip", export));
+        await Expect(_page.GetByText("2 gevonden, 2 daarvan staan er al")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" })).ToBeDisabledAsync();
     }
 
     [Fact]
@@ -201,6 +245,93 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Interval_schedule_whistles_at_every_change_and_survives_a_crash()
+    {
+        await RecordWhistlesAsync();
+        await OpenAsync("opnemen");
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Nieuw schema" }).ClickAsync();
+        await _page.GetByLabel("Naam").FillAsync("Kort en fel");
+        await _page.GetByLabel("Warming-up").FillAsync("");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
+        var first = _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" });
+        await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
+        await first.GetByLabel("Lengte").FillAsync("0:05");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Blok 1: vul de afstand in meters in");
+        await first.GetByLabel("Gemeten in").SelectOptionAsync("tijd");
+        await first.GetByLabel("Doeltempo").FillAsync("4:30");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+
+        await Expect(_page.GetByText("tempo 0:05 op 4:30 /km, herstel 0:05 · totaal 0:10")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
+        await Expect(Block("Tempo")).ToBeVisibleAsync();
+        await Expect(Block("Herstel")).ToBeVisibleAsync(new() { Timeout = 8_000 });
+        var whistles = await WhistlesAsync(2);
+        Assert.Equal(0.80, whistles[0][0], 0.02);
+        Assert.Equal(0.57, whistles[1][0], 0.02);
+        Assert.InRange(whistles[1][1] - whistles[0][1], 4_500, 5_500);
+        Assert.NotNull(await _page.EvaluateAsync<string?>("sessionStorage.getItem('gps')"));
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
+        await _page.ReloadAsync();
+        await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
+        await Expect(Block("Herstel")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Verder" }).ClickAsync();
+        await Expect(Block("Schema klaar")).ToBeVisibleAsync(new() { Timeout = 8_000 });
+        Assert.Equal(1.50, (await WhistlesAsync(1))[0][0], 0.02);
+
+        // Na weggooien moet het fluitje het bij een nieuwe start nog steeds doen.
+        _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Weggooien" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
+        await WhistlesAsync(2);
+    }
+
+    [Fact]
+    public async Task Interval_schedule_runs_without_gps_and_saves_nothing()
+    {
+        await RecordWhistlesAsync();
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByLabel("Warming-up").FillAsync("");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
+        var first = _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" });
+        await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
+        await first.GetByLabel("Lengte").FillAsync("400");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
+
+        await Expect(Heading("Intervalschema")).ToBeVisibleAsync();
+        await Expect(Block("Tempo")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("400 m", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Afstand", new() { Exact = true })).ToHaveCountAsync(0);
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Volgend blok" }).ClickAsync();
+        await Expect(Block("Herstel")).ToBeVisibleAsync();
+        await WhistlesAsync(2);
+
+        // Ook zonder opname overleeft het schema een herstart.
+        await _page.ReloadAsync();
+        await Expect(_page.GetByText("Je vorige schema was niet afgerond.")).ToBeVisibleAsync();
+        await Expect(_page.GetByLabel("Naam")).ToHaveCountAsync(0);
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Verder" }).ClickAsync();
+        await Expect(Block("Schema klaar")).ToBeVisibleAsync(new() { Timeout = 8_000 });
+        Assert.Equal(1.50, (await WhistlesAsync(1))[0][0], 0.02);
+
+        // Klaar is klaar: ook wie niet op Sluiten tikt, krijgt het schema niet terug.
+        await _page.ReloadAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Start" })).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Activiteiten" }).ClickAsync();
+        await Expect(_page.GetByText("Nog geen activiteiten.")).ToBeVisibleAsync();
+        Assert.Null(await _page.EvaluateAsync<string?>("sessionStorage.getItem('gps')"));
+    }
+
+    [Fact]
     public async Task Backup_restores_everything_after_wiping()
     {
         await OpenAsync();
@@ -216,7 +347,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByText("Alles is gewist.")).ToBeVisibleAsync();
 
         await _page.GetByLabel("Back-up terugzetten").SetInputFilesAsync(file);
-        await Expect(_page.GetByText("1 activiteiten en 0 routes teruggezet.")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("1 activiteiten, 0 routes en 0 schema's teruggezet.")).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Activiteiten" }).ClickAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Kerstloop" }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Kerstloop" })).ToBeVisibleAsync();
@@ -226,14 +357,40 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     public async Task Unusable_file_gives_a_clear_message()
     {
         await OpenAsync("importeren");
-        await _page.GetByLabel("GPX-bestanden").SetInputFilesAsync(new FilePayload
+        await _page.GetByLabel("Bestanden").SetInputFilesAsync(new FilePayload
         {
             Name = "foto.gpx",
             MimeType = "application/gpx+xml",
             Buffer = Encoding.UTF8.GetBytes("geen xml"),
         });
 
-        await Expect(_page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("foto.gpx: Dit is geen geldig GPX-bestand.");
+        await Expect(_page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("foto.gpx: Dit bestand kan de app niet lezen. Kies een FIT-, GPX-, TCX- of ZIP-bestand.");
+    }
+
+    /// <summary>Onthoudt elk geluid dat echt is afgespeeld (lengte in seconden, moment van starten) en telt het gebruik van GPS.</summary>
+    private async Task RecordWhistlesAsync() => await _page.AddInitScriptAsync("""
+        window.whistles = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          const at = performance.now();
+          this.addEventListener('ended', () => window.whistles.push([this.buffer.duration, at]));
+          return start.apply(this, args);
+        };
+        const watch = Geolocation.prototype.watchPosition;
+        Geolocation.prototype.watchPosition = function (...args) {
+          sessionStorage.setItem('gps', 'gebruikt');
+          return watch.apply(this, args);
+        };
+        """);
+
+    private ILocator Block(string name) => _page.GetByRole(AriaRole.Heading, new() { Name = name, Level = 2, Exact = true });
+
+    private async Task<double[][]> WhistlesAsync(int count)
+    {
+        await _page.WaitForFunctionAsync("count => window.whistles.length >= count", count, new() { Timeout = 5_000 });
+        var whistles = await _page.EvaluateAsync<double[][]>("window.whistles");
+        Assert.Equal(count, whistles.Length);
+        return whistles;
     }
 
     private ILocator Heading(string name) => _page.GetByRole(AriaRole.Heading, new() { Name = name, Level = 1 });
@@ -263,8 +420,8 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
 
     private async Task ImportRunAsync()
     {
-        await _page.GetByRole(AriaRole.Link, new() { Name = "GPX importeren" }).ClickAsync();
-        await _page.GetByLabel("GPX-bestanden").SetInputFilesAsync(GpxFile("Kerstloop", 5_200));
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Importeren" }).ClickAsync();
+        await _page.GetByLabel("Bestanden").SetInputFilesAsync(GpxFile("Kerstloop", 5_200));
         await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
         await Expect(Heading("Kerstloop")).ToBeVisibleAsync();
     }
@@ -279,6 +436,12 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
         await Expect(Heading(title)).ToBeVisibleAsync();
     }
+
+    private static FilePayload ZipFile(string name, byte[] content) => new() { Name = name, MimeType = "application/zip", Buffer = content };
+
+    /// <summary>Zoals een horloge meet: hele seconden, 5:00 per kilometer, om 18:30 Nederlandse tijd.</summary>
+    private static List<TrackPoint> WatchRun(double meters, DateTimeOffset? start = null) =>
+        [.. Enumerable.Range(0, (int)(meters / 10) + 1).Select(i => new TrackPoint(52 + (i * 10 / 111_195d), 4.3, 2, (start ?? Start.AddHours(8.5)).AddSeconds(i * 3)))];
 
     /// <summary>Een rondje met vaste straal, elke 10 meter een punt, 5:30 per kilometer.</summary>
     private static FilePayload GpxFile(string name, double meters, bool withTime = true)

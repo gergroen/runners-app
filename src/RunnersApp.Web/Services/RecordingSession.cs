@@ -1,40 +1,78 @@
 using Microsoft.JSInterop;
 using RunnersApp.Core.Activities;
+using RunnersApp.Core.Intervals;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Web.Services;
 
-/// <summary>De lopende opname. Leeft buiten de pagina, zodat je tijdens het lopen kunt rondkijken.</summary>
+/// <summary>De lopende opname, of een schema dat zonder opname loopt. Leeft buiten de pagina, zodat je tijdens het lopen kunt rondkijken.</summary>
 public sealed class RecordingSession(Device device, RunnersData data, TimeProvider time) : IDisposable
 {
     private static readonly TimeSpan DraftInterval = TimeSpan.FromSeconds(15);
 
     private DotNetObjectReference<RecordingSession>? _self;
     private DateTimeOffset _lastDraft;
+    private ITimer? _blockTimer;
 
     public event Action? Changed;
 
     public RunRecorder? Recorder { get; private set; }
 
+    /// <summary>Het schema dat meeloopt, als de loper er een koos.</summary>
+    public IntervalProgress? Intervals { get; private set; }
+
+    /// <summary>Alleen het schema met fluitje: geen GPS, en na afloop wordt er niets bewaard.</summary>
+    public bool ScheduleOnly { get; private set; }
+
+    /// <summary>Een schema zonder opname is tot het eind gelopen; er valt niets meer te doen dan sluiten.</summary>
+    public bool IsDone => ScheduleOnly && Intervals is { Current: null };
+
     public string? Problem { get; private set; }
+
+    /// <summary>De browser hield het laatste fluitje tegen.</summary>
+    public bool IsMuted { get; private set; }
 
     public bool IsActive => Recorder is not null;
 
     public TimeSpan ActiveTime => Recorder?.ActiveTime(time.GetUtcNow()) ?? TimeSpan.Zero;
 
-    public async Task StartAsync()
+    /// <param name="plan">Schema voor een nieuwe opname; bij verdergaan telt het schema dat al loopt.</param>
+    /// <param name="scheduleOnly">Loop alleen het schema, zonder GPS en zonder iets te bewaren.</param>
+    public async Task StartAsync(IntervalPlan? plan = null, bool scheduleOnly = false)
     {
-        Recorder ??= new RunRecorder();
+        var isNew = Recorder is null;
+        if (Recorder is null)
+        {
+            Recorder = new RunRecorder();
+            Intervals = plan is null ? null : new IntervalProgress(plan);
+            ScheduleOnly = scheduleOnly && plan is not null;
+        }
+
         Recorder.Start(time.GetUtcNow());
         Problem = null;
-        _self ??= DotNetObjectReference.Create(this);
-        await device.WatchPositionAsync(_self);
+        ScheduleBlockEnd();
+        if (ScheduleOnly)
+        {
+            await device.KeepAwakeAsync();
+        }
+        else
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await device.WatchPositionAsync(_self);
+        }
+
         Changed?.Invoke();
+        if (isNew)
+        {
+            // Ook bij de start: dan weet je meteen dat het geluid werkt.
+            await WhistleAsync();
+        }
     }
 
     public async Task PauseAsync()
     {
         Recorder?.Pause(time.GetUtcNow());
+        ScheduleBlockEnd();
         await device.StopWatchingAsync();
         await SaveDraftAsync();
         Changed?.Invoke();
@@ -49,6 +87,13 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         }
 
         Recorder = RunRecorder.Restore(TrackCodec.Decode(draft.Track), draft.Active);
+        if (draft.Intervals is { } intervals)
+        {
+            Intervals = new IntervalProgress(intervals);
+            ScheduleOnly = draft.ScheduleOnly;
+            await device.EnableSoundAsync();
+        }
+
         Changed?.Invoke();
         return true;
     }
@@ -74,18 +119,25 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             Duration = Recorder.ActiveTime(time.GetUtcNow()),
         };
         await data.SaveRecordingAsync(activity, track);
-        Recorder = null;
-        Changed?.Invoke();
+        await ResetAsync();
         return activity;
+    }
+
+    /// <summary>Gaat meteen door naar het volgende blok, bijvoorbeeld na 400 meter op de baan.</summary>
+    public async Task SkipBlockAsync()
+    {
+        if (Recorder is { State: RecorderState.Running } && Intervals is not null)
+        {
+            Intervals.Skip(ActiveTime, Recorder.DistanceMeters);
+            await StartBlockAsync();
+        }
     }
 
     public async Task DiscardAsync()
     {
         await device.StopWatchingAsync();
         await data.DeleteDraftAsync();
-        Recorder = null;
-        Problem = null;
-        Changed?.Invoke();
+        await ResetAsync();
     }
 
     [JSInvokable]
@@ -98,6 +150,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             accuracy,
             altitude,
             DateTimeOffset.FromUnixTimeMilliseconds((long)timestamp)) ?? false;
+        await AdvanceAsync();
         Changed?.Invoke();
 
         if (added && time.GetUtcNow() - _lastDraft > DraftInterval)
@@ -115,11 +168,111 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         Changed?.Invoke();
     }
 
-    public void Dispose() => _self?.Dispose();
+    public void Dispose()
+    {
+        _blockTimer?.Dispose();
+        _self?.Dispose();
+    }
+
+    private async Task ResetAsync()
+    {
+        (Recorder, Intervals, ScheduleOnly, Problem, IsMuted) = (null, null, false, null, false);
+        ScheduleBlockEnd();
+        await device.DisableSoundAsync();
+        Changed?.Invoke();
+    }
+
+    private async Task AdvanceAsync()
+    {
+        if (Recorder is not { State: RecorderState.Running } || Intervals is null)
+        {
+            return;
+        }
+
+        if (Intervals.Advance(ActiveTime, Recorder.DistanceMeters))
+        {
+            await StartBlockAsync();
+        }
+        else
+        {
+            ScheduleBlockEnd();
+        }
+    }
+
+    private async Task StartBlockAsync()
+    {
+        var isDone = IsDone;
+        if (isDone)
+        {
+            Recorder!.Pause(time.GetUtcNow());
+        }
+
+        ScheduleBlockEnd();
+        Changed?.Invoke();
+        await WhistleAsync();
+        if (isDone)
+        {
+            await device.StopWatchingAsync();
+            await DeleteDraftAsync();
+        }
+        else if (ScheduleOnly)
+        {
+            // Zonder GPS-metingen is de wissel het enige vaste moment om de stand te bewaren.
+            await SaveDraftAsync();
+        }
+    }
+
+    private async Task DeleteDraftAsync()
+    {
+        try
+        {
+            await data.DeleteDraftAsync();
+        }
+        catch (StorageException e)
+        {
+            Problem = e.Message;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Zet de wekker op het einde van een blok op tijd. Een blok op afstand eindigt bij een GPS-meting.</summary>
+    private void ScheduleBlockEnd()
+    {
+        var left = Recorder?.State == RecorderState.Running ? Intervals?.TimeLeft(ActiveTime) : null;
+        if (left is null && _blockTimer is null)
+        {
+            return;
+        }
+
+        _blockTimer ??= time.CreateTimer(_ => _ = AdvanceAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+        // Een milliseconde erbij: iets te vroeg wakker worden zou een extra ronde kosten.
+        _blockTimer.Change(left is { } wait ? wait + TimeSpan.FromMilliseconds(1) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task WhistleAsync()
+    {
+        if (Intervals is null)
+        {
+            return;
+        }
+
+        try
+        {
+            IsMuted = !await device.PlaySoundAsync(Whistle.For(Intervals.Current), Whistle.SampleRate);
+        }
+        catch (JSException)
+        {
+            // Geen geluid mag de opname nooit stoppen.
+            IsMuted = true;
+        }
+
+        Changed?.Invoke();
+    }
 
     private async Task SaveDraftAsync()
     {
-        if (Recorder is not { PointCount: > 0 })
+        if (Recorder is null || (Recorder.PointCount == 0 && !ScheduleOnly))
         {
             return;
         }
@@ -127,7 +280,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         _lastDraft = time.GetUtcNow();
         try
         {
-            await data.SaveDraftAsync(Recorder.ToTrack(), ActiveTime);
+            await data.SaveDraftAsync(Recorder.ToTrack(), ActiveTime, Intervals?.State, ScheduleOnly);
         }
         catch (StorageException e)
         {

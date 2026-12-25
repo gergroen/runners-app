@@ -68,6 +68,15 @@ public static class Dutch
 
     public static int WeekNumber(DateOnly date) => ISOWeek.GetWeekOfYear(date.ToDateTime(TimeOnly.MinValue));
 
+    /// <summary>Naam voor een loop die er zelf geen heeft.</summary>
+    public static string RunName(DateTimeOffset start) => start.Hour switch
+    {
+        < 6 => "Nachtloop",
+        < 12 => "Ochtendloop",
+        < 18 => "Middagloop",
+        _ => "Avondloop",
+    };
+
     /// <summary>Leest een getal met een komma of een punt als decimaalteken.</summary>
     public static bool TryParseNumber(string? text, out double value) =>
         double.TryParse(

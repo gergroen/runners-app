@@ -63,5 +63,5 @@ public class GpxTests
     [InlineData("<gpx></gpx>")]
     [InlineData("<!DOCTYPE gpx [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><gpx>&x;</gpx>")]
     public void Unusable_files_give_a_clear_error(string xml) =>
-        Assert.Throws<GpxException>(() => Gpx.Read(xml));
+        Assert.Throws<ImportException>(() => Gpx.Read(xml));
 }

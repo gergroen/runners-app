@@ -1,154 +1,279 @@
 @page "/importeren"
+@implements IAsyncDisposable
 @inject RunnersData Data
 @inject Device Device
 @inject NavigationManager Navigation
 
-<PageTitle>GPX importeren – Runners App</PageTitle>
+<PageTitle>Importeren – Runners App</PageTitle>
 
 <div class="page">
-    <h1 tabindex="-1">GPX importeren</h1>
-    <p>Kies een of meer GPX-bestanden van je horloge, afstandmeten.nl, RunnerMaps of een andere app. Een bestand met tijden wordt een activiteit, een getekende route komt bij je routes.</p>
+    <h1 tabindex="-1">Importeren</h1>
+    <p>Kies bestanden van je horloge, een andere app of een routesite: FIT, GPX, TCX of een zip-bestand daarmee. Een loop wordt een activiteit, een getekende route komt bij je routes.</p>
     <label class="field card">
-        <span>GPX-bestanden</span>
-        <InputFile OnChange="AddFilesAsync" multiple accept=".gpx,.xml,application/gpx+xml" />
+        <span>Bestanden</span>
+        <input type="file" multiple accept="@WorkoutFiles.Extensions" disabled="@(_busy is not null)" @ref="_input" @onchange="AddFilesAsync" />
     </label>
+    @if (_busy is not null)
+    {
+        <p class="message" role="status">@_busy</p>
+    }
     @foreach (var error in _errors)
     {
         <p class="message error" role="alert">@error</p>
     }
-    @if (_items.Count > 0)
+    @if (_busy is null && _items.Count > 0)
     {
+        var runs = _items.Where(i => i.Workout.Sport != Sport.Other).ToList();
+        var others = _items.Where(i => i.Workout.Sport == Sport.Other).ToList();
+        var selected = _items.Count(i => i.Selected);
+        @if (runs.Count > 1)
+        {
+            <div class="row between">
+                <span>@runs.Count gevonden, @runs.Count(i => i.Duplicate) daarvan staan er al</span>
+                <span class="row">
+                    <button class="button quiet" type="button" @onclick="() => runs.ForEach(i => i.Selected = !i.Duplicate)">Alle nieuwe</button>
+                    <button class="button quiet" type="button" @onclick="() => _items.ForEach(i => i.Selected = false)">Geen</button>
+                </span>
+            </div>
+        }
+        <div class="row"><button class="button" type="button" disabled="@(selected == 0)" @onclick="SaveAsync">@(selected > 1 ? $"{selected} bewaren" : "Bewaren")</button></div>
         <ul class="list">
-            @foreach (var item in _items)
+            @foreach (var item in runs)
             {
-                <li class="card stack">
-                    <label class="field"><span>Naam</span><input type="text" @bind="item.Name" maxlength="100" /></label>
-                    <p class="muted small">
-                        @(item.Track.HasTime ? $"Activiteit van {Dutch.DateTime(TimeZoneInfo.ConvertTime(item.Track.StartedAt!.Value, TimeZoneInfo.Local))}" : "Route") · @Dutch.Kilometers(item.Track.DistanceMeters)
-                    </p>
-                    @if (item.Duplicate)
-                    {
-                        <p class="small">Deze activiteit staat er al.</p>
-                    }
-                    <label class="check"><input type="checkbox" @bind="item.Selected" /><span>Importeren</span></label>
-                </li>
+                @Card(item)
             }
         </ul>
-        <div class="row"><button class="button" type="button" disabled="@(!_items.Exists(i => i.Selected))" @onclick="SaveAsync">Bewaren</button></div>
+        @if (others.Count > 0)
+        {
+            <p class="muted small">@(others.Count == 1 ? "Een training is geen hardlopen en doet niet mee." : $"{Dutch.Number(others.Count)} trainingen zijn geen hardlopen en doen niet mee.")</p>
+            @if (_showOthers)
+            {
+                <ul class="list">
+                    @foreach (var item in others)
+                    {
+                        @Card(item)
+                    }
+                </ul>
+            }
+            else
+            {
+                <div class="row"><button class="button quiet" type="button" @onclick="() => _showOthers = true">Toch tonen</button></div>
+            }
+        }
+    }
+    else if (_busy is null)
+    {
+        <WatchHelp />
     }
 </div>
 
 @code {
-    private const long MaxFileSize = 25 * 1024 * 1024;
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromMilliseconds(250);
 
     [SupplyParameterFromQuery(Name = "gedeeld")]
     public string? Shared { get; set; }
 
     private readonly List<Item> _items = [];
     private readonly List<string> _errors = [];
+    private readonly List<Stream> _open = [];
+    private readonly CancellationTokenSource _closed = new();
     private IReadOnlyList<Activity> _existing = [];
+    private ElementReference _input;
+    private string? _busy;
+    private bool _showOthers;
+    private long _refreshedAt;
+    private CancellationToken _whileOpen;
+
+    private RenderFragment Card(Item item) =>
+        @<li class="card stack" @key="item">
+            <label class="field"><span>Naam</span><input type="text" @bind="item.Name" maxlength="100" /></label>
+            <p class="muted small">
+                @(item.StartedAt is { } start ? $"Activiteit van {Dutch.DateTime(start)}" : "Route") · @Dutch.Kilometers(item.Workout.DistanceMeters)
+            </p>
+            @if (item.Duplicate)
+            {
+                <p class="small">Deze activiteit staat er al.</p>
+            }
+            <label class="check"><input type="checkbox" @bind="item.Selected" /><span>Importeren</span></label>
+        </li>;
 
     protected override async Task OnInitializedAsync()
     {
+        _whileOpen = _closed.Token;
         _existing = await Data.GetActivitiesAsync();
         if (Shared is null || await Device.TakeSharedAsync() is not { } content)
         {
             return;
         }
 
-        foreach (var file in content.Files)
+        if (content.Files.Length > 0)
         {
-            Add(file.Name, file.Content);
+            await ReadAsync(content.Files);
         }
-
-        if (content.Files.Length == 0)
+        else if (RouteLink.TryParse(content.Text, out var link))
         {
-            if (RouteLink.TryParse(content.Text, out var link))
-            {
-                Navigation.NavigateTo($"routes/nieuw?link={Uri.EscapeDataString(link.Url)}", replace: true);
-                return;
-            }
-
-            _errors.Add("In wat je deelde zit geen GPX-bestand of routelink.");
+            Navigation.NavigateTo($"routes/nieuw?link={Uri.EscapeDataString(link.Url)}", replace: true);
+        }
+        else
+        {
+            _errors.Add("In wat je deelde zit geen training, route of routelink.");
         }
     }
 
-    private async Task AddFilesAsync(InputFileChangeEventArgs e)
+    private async Task AddFilesAsync()
     {
         _errors.Clear();
-        foreach (var file in e.GetMultipleFiles(100))
-        {
-            if (file.Size > MaxFileSize)
-            {
-                _errors.Add($"{file.Name}: dit bestand is te groot (maximaal 25 MB).");
-                continue;
-            }
-
-            using var reader = new StreamReader(file.OpenReadStream(MaxFileSize));
-            Add(file.Name, await reader.ReadToEndAsync());
-        }
+        await ReadAsync(await Device.TakeFilesAsync(_input));
     }
 
-    private void Add(string fileName, string content)
+    private async Task ReadAsync(PickedFile[] files)
     {
         try
         {
-            var gpx = Gpx.Read(content);
-            var duplicate = gpx.Track.StartedAt is { } start && _existing.Any(a =>
-                (a.StartedAt - start).Duration() < TimeSpan.FromMinutes(1)
-                && Math.Abs(a.DistanceMeters - gpx.Track.DistanceMeters) < 100);
-            _items.Add(new Item
+            foreach (var file in files)
             {
-                Name = gpx.Name ?? Path.GetFileNameWithoutExtension(fileName),
-                Track = gpx.Track,
-                Duplicate = duplicate,
-                Selected = !duplicate,
-            });
+                _busy = $"{file.Name} lezen…";
+                StateHasChanged();
+
+                // Blijft open tot de pagina sluit: grote bestanden geven hun sporen pas bij het bewaren.
+                var stream = await Device.OpenAsync(file);
+                _open.Add(stream);
+                try
+                {
+                    await foreach (var result in WorkoutFiles.ReadAsync(file.Name, stream, _whileOpen))
+                    {
+                        Add(result);
+                        await ShowProgressAsync($"{file.Name} lezen… {_items.Count} gevonden");
+                    }
+                }
+                catch (ImportException e)
+                {
+                    _errors.Add($"{file.Name}: {e.Message}");
+                }
+                catch (InvalidDataException)
+                {
+                    _errors.Add($"{file.Name}: dit bestand is beschadigd of niet compleet.");
+                }
+            }
+
+            _items.Sort((a, b) => Nullable.Compare(b.StartedAt, a.StartedAt));
         }
-        catch (GpxException e)
+        catch (OperationCanceledException) when (_whileOpen.IsCancellationRequested)
         {
-            _errors.Add($"{fileName}: {e.Message}");
+            // De loper is naar een andere pagina gegaan.
         }
+        finally
+        {
+            _busy = null;
+        }
+    }
+
+    private void Add(ImportResult result)
+    {
+        if (result.Workout is not { } workout)
+        {
+            _errors.Add($"{result.FileName}: {result.Error}");
+            return;
+        }
+
+        DateTimeOffset? startedAt = workout.StartedAt is { } start ? TimeZoneInfo.ConvertTime(start, TimeZoneInfo.Local) : null;
+        var duplicate = startedAt is { } time
+            && (_existing.Any(a => IsSame(a.StartedAt, a.DistanceMeters)) || _items.Exists(i => i.StartedAt is { } other && IsSame(other, i.Workout.DistanceMeters)));
+        _items.Add(new Item
+        {
+            Name = workout.Name ?? (startedAt is { } local ? Dutch.RunName(local) : "Route"),
+            Workout = workout,
+            StartedAt = startedAt,
+            Duplicate = duplicate,
+            Selected = !duplicate && workout.Sport != Sport.Other,
+        });
+
+        // Hetzelfde bestand geeft dezelfde start. Horloge en telefoon verschillen iets, ook in afstand.
+        bool IsSame(DateTimeOffset otherStart, double otherMeters) =>
+            (otherStart - time).Duration() is var difference
+            && (difference < TimeSpan.FromSeconds(1)
+                || (difference < TimeSpan.FromMinutes(1)
+                    && Math.Abs(otherMeters - workout.DistanceMeters) < Math.Max(100, otherMeters * 0.03)));
     }
 
     private async Task SaveAsync()
     {
+        _errors.Clear();
+        var selected = _items.Where(i => i.Selected).ToList();
         var target = "activiteiten";
         try
         {
-            foreach (var item in _items.Where(i => i.Selected).ToList())
+            foreach (var item in selected)
             {
+                await ShowProgressAsync($"Bewaren… {selected.IndexOf(item) + 1} van {selected.Count}");
                 var name = string.IsNullOrWhiteSpace(item.Name) ? "Zonder naam" : item.Name.Trim();
-                if (item.Track.HasTime)
+                var track = await item.Workout.LoadTrackAsync();
+                if (item.StartedAt is not null)
                 {
-                    var activity = ActivityFactory.FromTrack(item.Track, name, ActivityType.Easy, ActivitySource.Gpx, TimeZoneInfo.Local);
-                    await Data.SaveActivityAsync(activity, item.Track);
-                    target = $"activiteiten/{activity.Id}";
+                    var activity = ActivityFactory.FromWorkout(item.Workout, track, name, TimeZoneInfo.Local);
+                    await Data.SaveActivityAsync(activity, activity.HasTrack ? track : null);
+                    target = selected.Count == 1 ? $"activiteiten/{activity.Id}" : "activiteiten";
                 }
-                else
+                else if (track is not null)
                 {
-                    var route = SavedRouteFactory.Create(name, item.Track, link: null);
-                    await Data.SaveRouteAsync(route, item.Track);
-                    target = $"routes/{route.Id}";
+                    var route = SavedRouteFactory.Create(name, track, link: null);
+                    await Data.SaveRouteAsync(route, track);
+                    target = selected.Count == 1 ? $"routes/{route.Id}" : target;
                 }
 
                 _items.Remove(item);
             }
         }
-        catch (StorageException e)
+        catch (OperationCanceledException) when (_whileOpen.IsCancellationRequested)
         {
-            _errors.Add(e.Message);
+            // Wat al bewaard is, blijft bewaard.
             return;
+        }
+        catch (Exception e) when (e is StorageException or ImportException or InvalidDataException)
+        {
+            _errors.Add(e is InvalidDataException ? "Het bestand is beschadigd. Niet alles is bewaard." : e.Message);
+            return;
+        }
+        finally
+        {
+            _busy = null;
         }
 
         Navigation.NavigateTo(target);
+    }
+
+    /// <summary>Toont de voortgang en geeft de browser ruimte om te tekenen, maar niet bij elke stap.</summary>
+    private async Task ShowProgressAsync(string text)
+    {
+        if (_busy is not null && TimeProvider.System.GetElapsedTime(_refreshedAt) < RefreshEvery)
+        {
+            return;
+        }
+
+        _refreshedAt = TimeProvider.System.GetTimestamp();
+        _busy = text;
+        StateHasChanged();
+        await Task.Delay(1, _whileOpen);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _closed.CancelAsync();
+        foreach (var stream in _open)
+        {
+            await stream.DisposeAsync();
+        }
+
+        _closed.Dispose();
     }
 
     private sealed class Item
     {
         public required string Name { get; set; }
 
-        public required Track Track { get; init; }
+        public required Workout Workout { get; init; }
+
+        public DateTimeOffset? StartedAt { get; init; }
 
         public bool Duplicate { get; init; }
 

@@ -1,4 +1,5 @@
 using RunnersApp.Core.Activities;
+using RunnersApp.Core.Intervals;
 using RunnersApp.Core.Routes;
 using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
@@ -13,6 +14,10 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     private const string Settings = "settings";
     private const string SettingsKey = "app";
     private const string DraftKey = "recording";
+
+    // Bij de instellingen en niet in een eigen tabel: een nieuwere databaseversie zou een opname in een
+    // tabblad met de vorige app-versie afbreken.
+    private const string PlansKey = "plans";
 
     private static readonly RunnersJsonContext Json = RunnersJsonContext.Default;
 
@@ -57,13 +62,21 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     public Task SaveSettingsAsync(AppSettings settings) =>
         store.WriteAsync(StoreChange.Put(Settings, SettingsKey, settings, Json.AppSettings));
 
+    public async Task<IReadOnlyList<IntervalPlan>> GetPlansAsync() =>
+        [.. (await store.GetAsync(Settings, PlansKey, Json.IntervalPlanArray) ?? []).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+
+    public async Task SavePlanAsync(IntervalPlan plan) => await store.WriteAsync(PutPlans(Merge(await GetPlansAsync(), [plan])));
+
+    public async Task DeletePlanAsync(Guid id) =>
+        await store.WriteAsync(PutPlans([.. (await GetPlansAsync()).Where(p => p.Id != id)]));
+
     public Task<RecordingDraft?> GetDraftAsync() => store.GetAsync(Settings, DraftKey, Json.RecordingDraft);
 
-    public Task SaveDraftAsync(Track track, TimeSpan active) =>
+    public Task SaveDraftAsync(Track track, TimeSpan active, IntervalState? intervals, bool scheduleOnly) =>
         store.WriteAsync(StoreChange.Put(
             Settings,
             DraftKey,
-            new RecordingDraft(TrackCodec.Encode(track), active, time.GetLocalNow()),
+            new RecordingDraft(TrackCodec.Encode(track), active, time.GetLocalNow(), intervals, scheduleOnly),
             Json.RecordingDraft));
 
     public Task DeleteDraftAsync() => store.WriteAsync(StoreChange.Delete(Settings, DraftKey));
@@ -81,21 +94,34 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
             }
         }
 
-        return new Backup { ExportedAt = time.GetLocalNow(), Activities = activities, Routes = routes, Tracks = tracks };
+        return new Backup
+        {
+            ExportedAt = time.GetLocalNow(),
+            Activities = activities,
+            Routes = routes,
+            Plans = await GetPlansAsync(),
+            Tracks = tracks,
+        };
     }
 
     /// <summary>Voegt een back-up samen met wat er al staat; hetzelfde item wordt overschreven, de rest blijft.</summary>
-    public Task ImportAsync(Backup backup) =>
-        store.WriteAsync(
+    public async Task ImportAsync(Backup backup) =>
+        await store.WriteAsync(
         [
             .. backup.Activities.Select(a => StoreChange.Put(Activities, a.Id.ToString(), a, Json.Activity)),
             .. backup.Routes.Select(r => StoreChange.Put(Routes, r.Id.ToString(), r, Json.SavedRoute)),
             .. backup.Tracks.Select(t => new StoreChange(Tracks, t.Key.ToString(), t.Value)),
+            PutPlans(Merge(await GetPlansAsync(), backup.Plans)),
         ]);
 
     public Task ClearAsync() => store.ClearAsync();
 
     public Task<bool> PersistAsync() => store.PersistAsync();
+
+    private static StoreChange PutPlans(IntervalPlan[] plans) => StoreChange.Put(Settings, PlansKey, plans, Json.IntervalPlanArray);
+
+    private static IntervalPlan[] Merge(IEnumerable<IntervalPlan> existing, IReadOnlyList<IntervalPlan> added) =>
+        [.. existing.Where(p => added.All(a => a.Id != p.Id)), .. added];
 
     private static StoreChange[] WithTrack(StoreChange item, Guid id, Track? track) =>
         track is null ? [item] : [item, new StoreChange(Tracks, id.ToString(), TrackCodec.Encode(track))];

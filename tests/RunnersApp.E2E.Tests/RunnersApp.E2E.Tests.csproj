@@ -8,6 +8,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="xunit.v3.mtp-v2" />
     <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Garmin.FIT.Sdk" />
+    <Compile Include="..\RunnersApp.Core.Tests\WatchFiles.cs" Link="WatchFiles.cs" />
     <ProjectReference Include="..\..\src\RunnersApp.Core\RunnersApp.Core.csproj" />
   </ItemGroup>
 </Project>
