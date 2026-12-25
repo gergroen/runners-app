@@ -1,0 +1,151 @@
+@* Hoogteprofiel van een route. Aanwijzen of tikken toont de hoogte op die plek. *@
+@inject PdokClient Maps
+
+@if (Track.HasElevation)
+{
+    <section class="card stack">
+        <h2>Hoogte</h2>
+        <svg class="chart heights" viewBox="0 0 @Width @Height" role="group" aria-label="Hoogteprofiel" @onmouseleave="() => PointAsync(null)">
+            @foreach (var tick in _ticks)
+            {
+                <g>
+                    <line class="grid" x1="@Left" x2="@Width" y1="@N(Y(tick))" y2="@N(Y(tick))" />
+                    <text x="@(Left - 5)" y="@N(Y(tick) + 3.5)" text-anchor="end">@Dutch.Number(tick)</text>
+                </g>
+            }
+            <path class="area" d="@_area" />
+            <path class="profile" d="@_line" />
+            <text x="@Left" y="@(Height - 4)">0 km</text>
+            <text x="@Width" y="@(Height - 4)" text-anchor="end">@Dutch.Kilometers(Track.DistanceMeters, 1)</text>
+            @for (var i = 0; i < Slots; i++)
+            {
+                var index = i;
+                <rect class="slot" x="@N(X(i) - (SlotWidth / 2))" y="0" width="@N(SlotWidth)" height="@Bottom" @onmouseenter="() => PointAsync(index)" @onclick="() => PointAsync(index)" />
+            }
+            @if (_active is { } active)
+            {
+                <g class="tip" transform="translate(@N(Math.Clamp(X(active) - (TipWidth / 2), 0, Width - TipWidth)) 0)">
+                    <rect width="@TipWidth" height="18" rx="6" />
+                    <text class="value" x="@(TipWidth / 2)" y="13" text-anchor="middle">@Dutch.Kilometers(Meters(active), 1): @Dutch.Meters(_heights[active])</text>
+                </g>
+                <line class="axis" x1="@N(X(active))" x2="@N(X(active))" y1="20" y2="@Bottom" />
+                <circle class="dot" cx="@N(X(active))" cy="@N(Y(_heights[active]))" r="4" />
+            }
+        </svg>
+        <dl class="tiles">
+            <div><dt>Klimmen</dt><dd>@Dutch.Meters(Track.ElevationGainMeters)</dd></div>
+            <div><dt>Laagste punt</dt><dd>@Dutch.Meters(_lowest)</dd></div>
+            <div><dt>Hoogste punt</dt><dd>@Dutch.Meters(_highest)</dd></div>
+        </dl>
+    </section>
+}
+else if (Track.Points.Count > 1)
+{
+    <div class="row">
+        <button class="button quiet" type="button" disabled="@_busy" @onclick="LoadAsync">@(_busy ? "Hoogtes ophalen…" : "Hoogteprofiel tonen")</button>
+    </div>
+    @if (_error is not null)
+    {
+        <p class="message error" role="alert">@_error</p>
+    }
+}
+
+@code {
+    private const int Width = 360;
+    private const int Height = 130;
+    private const int Left = 30;
+    private const int Top = 24;
+    private const int Bottom = 112;
+    private const int TipWidth = 110;
+    private const int Slots = 80;
+
+    /// <summary>Met minder verschil dan dit lijkt een vlakke route een bergetappe.</summary>
+    private const double MinRange = 20;
+
+    private const double SlotWidth = (double)(Width - Left) / (Slots - 1);
+
+    [Parameter, EditorRequired]
+    public required Track Track { get; set; }
+
+    /// <summary>De opgehaalde hoogtes; de ouder geeft ze terug als <see cref="Track"/>.</summary>
+    [Parameter]
+    public EventCallback<Track> Loaded { get; set; }
+
+    /// <summary>De plek die de loper in het profiel aanwijst.</summary>
+    [Parameter]
+    public EventCallback<TrackPoint?> Pointed { get; set; }
+
+    private Track? _shown;
+    private double[] _heights = [];
+    private double[] _ticks = [];
+    private double _lowest;
+    private double _highest;
+    private string _line = "";
+    private string _area = "";
+    private int? _active;
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_shown, Track))
+        {
+            return;
+        }
+
+        (_shown, _active, _error) = (Track, null, null);
+        if (!Track.HasElevation)
+        {
+            return;
+        }
+
+        (_lowest, _highest) = (Track.Points.Min(p => p.Elevation!.Value), Track.Points.Max(p => p.Elevation!.Value));
+        _heights = [.. Enumerable.Range(0, Slots).Select(i => Track.PointAt(Meters(i)).Elevation ?? _lowest)];
+
+        var step = new[] { 10d, 20, 50, 100, 200, 500, 1000 }.FirstOrDefault(s => (_highest - _lowest) / s <= 3, 2000);
+        var first = Math.Floor(_lowest / step) * step;
+        var last = Math.Max(Math.Ceiling(_highest / step) * step, first + MinRange);
+        _ticks = [.. Enumerable.Range(0, (int)Math.Round((last - first) / step) + 1).Select(i => first + (i * step))];
+        _line = string.Concat(_heights.Select((h, i) => $"{(i == 0 ? 'M' : 'L')}{N(X(i))} {N(Y(h))}"));
+        _area = $"{_line}V{Bottom}H{Left}z";
+    }
+
+    private double Meters(int slot) => Track.DistanceMeters * slot / (Slots - 1);
+
+    private static double X(int slot) => Left + (slot * SlotWidth);
+
+    private double Y(double height) => Bottom - ((height - _ticks[0]) / (_ticks[^1] - _ticks[0]) * (Bottom - Top));
+
+    private async Task PointAsync(int? slot)
+    {
+        _active = slot;
+        await Pointed.InvokeAsync(slot is { } index ? Track.PointAt(Meters(index)) : null);
+    }
+
+    private async Task LoadAsync()
+    {
+        (_busy, _error) = (true, null);
+        var track = Track;
+        try
+        {
+            if (await Maps.AddHeightsAsync(track) is not { } withHeights)
+            {
+                _error = "Voor dit gebied zijn geen hoogtes bekend. Dat kan alleen in Nederland.";
+            }
+            else if (ReferenceEquals(track, Track))
+            {
+                await Loaded.InvokeAsync(withHeights);
+            }
+        }
+        catch (MapServiceException e)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

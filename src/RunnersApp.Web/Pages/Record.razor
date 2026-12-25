@@ -65,6 +65,33 @@
             }
         </div>
     </section>
+    @if (!WithoutGps && (Session.IsActive ? Session.Route : _route) is { } route)
+    {
+        <section class="stack" aria-label="Route volgen">
+            @if (route.Follower.IsOffRoute)
+            {
+                <p class="message error"><span role="alert">Je bent van de route af.</span> Afstand tot de route: @Dutch.Meters(route.Follower.OffsetMeters!.Value).</p>
+            }
+            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position">
+                @route.Name: nog <strong>@Dutch.Kilometers(route.Follower.LeftMeters)</strong>
+            </LiveMap>
+        </section>
+    }
+    @if (!Session.IsActive && _routes is { Count: > 0 } && !WithoutGps)
+    {
+        <section class="card">
+            <label class="field">
+                <span>Route volgen</span>
+                <select value="@_route?.Id" @onchange="ChooseRouteAsync">
+                    <option value="">Geen</option>
+                    @foreach (var saved in _routes)
+                    {
+                        <option value="@saved.Id">@saved.Name (@Dutch.Kilometers(saved.DistanceMeters, 1))</option>
+                    }
+                </select>
+            </label>
+        </section>
+    }
     @if (!Session.IsActive && _plans is not null)
     {
         <section class="card stack">
@@ -154,6 +181,8 @@
     private IReadOnlyList<IntervalPlan>? _plans;
     private IntervalPlan? _plan;
     private bool _silent;
+    private IReadOnlyList<SavedRoute>? _routes;
+    private FollowedRoute? _route;
 
     // Niet onthouden: wie dat vergeet, zou een volgende loop ongemerkt niet opnemen.
     private bool _record = true;
@@ -161,7 +190,9 @@
 
     [SupplyParameterFromQuery(Name = "schema")] public Guid? PlanId { get; set; }
 
-    private string DefaultTitle => Session.Intervals?.Plan.Name ?? _type.Name();
+    [SupplyParameterFromQuery(Name = "route")] public Guid? RouteId { get; set; }
+
+    private string DefaultTitle => Session.Intervals?.Plan.Name ?? Session.Route?.Name ?? _type.Name();
 
     private bool WithoutGps => Session.IsActive ? Session.ScheduleOnly : _plan is not null && !_record;
 
@@ -175,6 +206,8 @@
         _type = Session.Intervals is null ? ActivityType.Easy : ActivityType.Interval;
         _plans = await Data.GetPlansAsync();
         await SelectPlanAsync(PlanId);
+        _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
+        _route = RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
     }
 
     public async ValueTask DisposeAsync()
@@ -196,6 +229,9 @@
         }
     }
 
+    private async Task ChooseRouteAsync(ChangeEventArgs e) =>
+        _route = Guid.TryParse(e.Value as string, out var id) ? await Session.LoadRouteAsync(id) : null;
+
     private Task ChoosePlanAsync(ChangeEventArgs e) =>
         SelectPlanAsync(Guid.TryParse(e.Value as string, out var id) ? id : null);
 
@@ -216,7 +252,7 @@
     private async Task StartAsync()
     {
         _type = _plan is null ? ActivityType.Easy : ActivityType.Interval;
-        await Session.StartAsync(_plan, scheduleOnly: !_record);
+        await Session.StartAsync(_plan, scheduleOnly: !_record, _route);
     }
 
     // Het slotsignaal: daar zitten kort en lang allebei in.
@@ -257,6 +293,9 @@
         {
             await Session.DiscardAsync();
             (_restored, _error) = (false, null);
+
+            // Opnieuw laden: de voortgang van de vorige poging hoort niet bij een nieuwe start.
+            _route = _route is { } route ? await Session.LoadRouteAsync(route.Id) : null;
             await SelectPlanAsync(_plan?.Id);
         }
         catch (StorageException e)

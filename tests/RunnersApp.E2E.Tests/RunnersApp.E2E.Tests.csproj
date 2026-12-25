@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Garmin.FIT.Sdk" />
     <Compile Include="..\RunnersApp.Core.Tests\WatchFiles.cs" Link="WatchFiles.cs" />
+    <Compile Include="..\RunnersApp.Core.Tests\PdokFiles.cs" Link="PdokFiles.cs" />
     <ProjectReference Include="..\..\src\RunnersApp.Core\RunnersApp.Core.csproj" />
   </ItemGroup>
 </Project>

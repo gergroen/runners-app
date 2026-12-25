@@ -101,6 +101,17 @@ export async function keepAwake() {
   await holdScreen();
 }
 
+export const getPosition = () => new Promise(resolve => {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve([coords.latitude, coords.longitude]),
+      () => resolve(null),
+      { enableHighAccuracy: true, maximumAge: 30_000, timeout: 15_000 });
+  } else {
+    resolve(null);
+  }
+});
+
 export async function watchPosition(listener) {
   await stopWatching();
   if (!navigator.geolocation) {

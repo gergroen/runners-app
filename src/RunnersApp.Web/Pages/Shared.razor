@@ -1,6 +1,7 @@
 @page "/delen"
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject RunnersData Data
 
 <PageTitle>@(_card?.Title ?? "Gedeeld") – Runners App</PageTitle>
 
@@ -26,8 +27,13 @@
         @if (_route is not null)
         {
             <RouteMap Track="_route" />
+            <div class="row"><button class="button" type="button" @onclick="SaveRouteAsync">Bewaren in mijn routes</button></div>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
         }
-        <p class="muted small">Deze gegevens komen uit de link zelf en zijn door de afzender ingevuld. Er wordt niets opgeslagen.</p>
+        <p class="muted small">Deze gegevens komen uit de link zelf en zijn door de afzender ingevuld. Er wordt niets opgeslagen@(_route is null ? "" : ", tenzij je de route bewaart").</p>
     }
     else
     {
@@ -40,6 +46,7 @@
 @code {
     private ShareCard? _card;
     private Track? _route;
+    private string? _error;
 
     protected override void OnInitialized()
     {
@@ -53,6 +60,20 @@
     {
         Read();
         StateHasChanged();
+    }
+
+    private async Task SaveRouteAsync()
+    {
+        var route = SavedRouteFactory.Create(_card!.Title, _route!);
+        try
+        {
+            await Data.SaveRouteAsync(route, _route);
+            Navigation.NavigateTo($"routes/{route.Id}");
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
     }
 
     private void Read()

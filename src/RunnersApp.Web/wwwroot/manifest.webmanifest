@@ -17,6 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Loop opnemen", "url": "opnemen" },
+    { "name": "Route tekenen", "url": "routes/nieuw" },
     { "name": "Importeren", "url": "importeren" }
   ],
   "share_target": {

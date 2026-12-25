@@ -19,7 +19,7 @@ public class BackupTests
             Name = "Rondje",
             DistanceMeters = 5_000,
             CreatedAt = TestTracks.Start,
-            Link = new RouteLink(RouteProvider.RunnerMaps, "230997"),
+            Drawing = RoutePlan.FromTrack(track).Save(),
         };
         var plan = new IntervalPlan
         {
@@ -43,15 +43,28 @@ public class BackupTests
         var restored = Assert.Single(backup.Activities);
         Assert.Equal(activity with { BestEfforts = [] }, restored with { BestEfforts = [] });
         Assert.Equal(activity.BestEfforts, restored.BestEfforts);
-        Assert.Equal(route, Assert.Single(backup.Routes));
+        var restoredRoute = Assert.Single(backup.Routes);
+        Assert.Equal(route with { Drawing = null }, restoredRoute with { Drawing = null });
+        Assert.Equal(route.Drawing!, restoredRoute.Drawing!);
         var restoredPlan = Assert.Single(backup.Plans);
         Assert.Equal(plan with { Blocks = [] }, restoredPlan with { Blocks = [] });
         Assert.Equal(plan.Blocks, restoredPlan.Blocks);
         Assert.Equal(track.Points.Count, TrackCodec.Decode(backup.Tracks[activity.Id]).Points.Count);
     }
 
+    [Fact]
+    public void Older_backup_with_a_link_to_a_route_site_still_opens()
+    {
+        var backup = Backup.Parse("""{"version":1,"exportedAt":"2026-12-20T09:00:00Z","routes":[{"id":"0193e1a0-0000-7000-8000-000000000000","name":"Rondje plas","distanceMeters":0,"createdAt":"2026-12-20T09:00:00Z","link":{"provider":"RunnerMaps","routeId":"230997"}}]}""");
+
+        var route = Assert.Single(backup.Routes);
+        Assert.Equal("Rondje plas", route.Name);
+        Assert.False(route.HasTrack);
+    }
+
     [Theory]
     [InlineData("")]
+    [InlineData("""{"version":1,"exportedAt":"2026-12-20T09:00:00Z","routes":[{"id":"0193e1a0-0000-7000-8000-000000000000","name":"Kapot","distanceMeters":1,"createdAt":"2026-12-20T09:00:00Z","drawing":[{"latitude":52,"longitude":4,"leg":"Paths","line":"kapot"}]}]}""")]
     [InlineData("[]")]
     [InlineData("{}")]
     [InlineData("""{"version":0,"exportedAt":"2026-12-20T09:00:00Z"}""")]

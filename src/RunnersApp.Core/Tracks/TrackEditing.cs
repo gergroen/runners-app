@@ -104,14 +104,41 @@ public static class TrackEditing
         }
     }
 
+    /// <summary>Zet extra punten op lange rechte stukken, zodat er nergens een groter gat is dan <paramref name="maxMeters"/>.</summary>
+    public static Track Densify(Track track, double maxMeters)
+    {
+        var result = new List<TrackPoint>();
+        foreach (var point in track.Points)
+        {
+            if (result.Count > 0 && !point.StartsSegment)
+            {
+                var from = result[^1];
+                var steps = (int)Math.Ceiling(Geo.Distance(from, point) / maxMeters);
+                for (var i = 1; i < steps; i++)
+                {
+                    result.Add(new TrackPoint(
+                        double.Lerp(from.Latitude, point.Latitude, (double)i / steps),
+                        double.Lerp(from.Longitude, point.Longitude, (double)i / steps)));
+                }
+            }
+
+            result.Add(point);
+        }
+
+        return new Track(result);
+    }
+
+    private static double DistanceToLine(TrackPoint p, TrackPoint a, TrackPoint b) => ToLine(p, a, b).Meters;
+
+    /// <summary>Het dichtstbijzijnde punt op het lijnstuk, als deel van de lengte, en de afstand ernaartoe.</summary>
     // Op de schaal van een loop is een plat vlak rond het punt nauwkeurig genoeg.
-    private static double DistanceToLine(TrackPoint p, TrackPoint a, TrackPoint b)
+    internal static (double Part, double Meters) ToLine(TrackPoint p, TrackPoint a, TrackPoint b)
     {
         var scale = Math.Cos(double.DegreesToRadians(a.Latitude));
         var (px, py) = ((p.Longitude - a.Longitude) * scale, p.Latitude - a.Latitude);
         var (bx, by) = ((b.Longitude - a.Longitude) * scale, b.Latitude - a.Latitude);
         var length = (bx * bx) + (by * by);
         var t = length == 0 ? 0 : Math.Clamp(((px * bx) + (py * by)) / length, 0, 1);
-        return Math.Sqrt(Math.Pow(px - (t * bx), 2) + Math.Pow(py - (t * by), 2)) * MetersPerDegree;
+        return (t, Math.Sqrt(Math.Pow(px - (t * bx), 2) + Math.Pow(py - (t * by), 2)) * MetersPerDegree);
     }
 }

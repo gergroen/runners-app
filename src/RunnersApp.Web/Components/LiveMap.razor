@@ -1,0 +1,302 @@
+@* Een kaart om te verschuiven en te zoomen, met een route, je eigen spoor en je positie. Met Stops kun je erop tekenen. *@
+@implements IDisposable
+@inject IJSRuntime Js
+@inject RunnersData Data
+@inject Device Device
+
+<figure class="stack">
+    <div class="livemap">
+        <svg @ref="_svg" class="map @(Tapped.HasDelegate ? "drawing" : null)" tabindex="0" role="application" aria-label="@Label">
+            @if (_window is { } window)
+            {
+                <g class="moving">
+                    @if (_tiles)
+                    {
+                        var (size, tiles) = window.Tiles(TileMargin);
+                        foreach (var tile in tiles.Where(Pdok.Covers))
+                        {
+                            // Iets te groot, anders zie je bij half zoomen naden tussen de tegels.
+                            <image @key="(tile.Zoom, tile.X, tile.Y, _aerial)" href="@Pdok.MapUrl(tile, _aerial)" x="@N(tile.Left)" y="@N(tile.Top)" width="@N(size + 0.5)" height="@N(size + 0.5)" />
+                        }
+                    }
+                    @if (Route is { Points.Count: > 1 } route)
+                    {
+                        var path = PathFor(ref _routePath, route.Points);
+                        <path class="casing" d="@path" />
+                        <path class="line" d="@path" />
+                    }
+                    @if (Trail is { Count: > 1 })
+                    {
+                        <path class="trail" d="@PathFor(ref _trailPath, Trail)" />
+                    }
+                    @foreach (var (kilometer, x, y) in KilometerMarks(window))
+                    {
+                        <g @key="(nameof(KilometerMarks), kilometer)" class="mark" transform="translate(@N(x) @N(y))"><circle r="11" /><text y="4" text-anchor="middle">@kilometer</text></g>
+                    }
+                    @if (Stops is not null)
+                    {
+                        for (var i = 0; i < Stops.Count; i++)
+                        {
+                            var (x, y) = window.Project(Stops[i].Position);
+                            <g @key="(nameof(Stops), i)" class="stop @(i == Selected ? "selected" : null) @(i == 0 ? "first" : null)" data-stop="@i" transform="translate(@N(x) @N(y))" tabindex="0" role="button" aria-label="@(i == 0 ? "Startpunt" : $"Punt {i + 1}")" aria-pressed="@(i == Selected ? "true" : "false")">
+                                <g><circle class="hit" r="20" /><circle class="dot" r="8" /></g>
+                            </g>
+                        }
+                    }
+                    @if (Marker is { } marker)
+                    {
+                        var (x, y) = window.Project(marker);
+                        <circle class="marker" cx="@N(x)" cy="@N(y)" r="7" />
+                    }
+                    @if ((Position ?? _located) is { } me)
+                    {
+                        var (x, y) = window.Project(me);
+                        <g class="me" transform="translate(@N(x) @N(y))"><circle r="16" /><circle class="dot" r="7" /></g>
+                    }
+                </g>
+                @if (Tapped.HasDelegate)
+                {
+                    <path class="crosshair" d="M@(N(window.Width / 2)) @(N((window.Height / 2) - 12))v24m-12 -12h24" />
+                }
+            }
+        </svg>
+        @if (ChildContent is not null)
+        {
+            <div class="status">@ChildContent</div>
+        }
+        <div class="controls">
+            <button type="button" aria-label="Inzoomen" @onclick="() => ZoomStep(1)">+</button>
+            <button type="button" aria-label="Uitzoomen" @onclick="() => ZoomStep(-1)">−</button>
+            @if (Position is null || !_following)
+            {
+                <button type="button" aria-label="@(Position is null ? "Mijn locatie" : "Volg mijn positie")" @onclick="LocateAsync">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
+                </button>
+            }
+            @Tools
+        </div>
+    </div>
+    @if (_tiles)
+    {
+        <figcaption class="row between muted small">
+            <span>Kaart: © Kadaster / PDOK (CC BY 4.0)</span>
+            <button class="link" type="button" aria-pressed="@(_aerial ? "true" : "false")" @onclick="() => _aerial = !_aerial">Luchtfoto @(_aerial ? "uit" : "aan")</button>
+        </figcaption>
+    }
+    @if (_problem is not null)
+    {
+        <p class="message error" role="alert">@_problem</p>
+    }
+</figure>
+
+@code {
+    /// <summary>Zoveel kaart staat er buiten beeld klaar voor als je schuift.</summary>
+    private const double TileMargin = 200;
+    private const double FollowZoom = 16;
+
+    [Parameter, EditorRequired]
+    public required string Label { get; set; }
+
+    [Parameter]
+    public Track? Route { get; set; }
+
+    /// <summary>Wat er al gelopen is; mag groeien tussen twee keer tekenen.</summary>
+    [Parameter]
+    public IReadOnlyList<TrackPoint>? Trail { get; set; }
+
+    [Parameter]
+    public TrackPoint? Position { get; set; }
+
+    /// <summary>Een plek om uit te lichten, bijvoorbeeld uit het hoogteprofiel.</summary>
+    [Parameter]
+    public TrackPoint? Marker { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<RouteStop>? Stops { get; set; }
+
+    [Parameter]
+    public int? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<TrackPoint> Tapped { get; set; }
+
+    [Parameter]
+    public EventCallback<int> StopTapped { get; set; }
+
+    [Parameter]
+    public EventCallback<(int Index, TrackPoint Position)> StopMoved { get; set; }
+
+    /// <summary>Tekst over de kaart heen, zoals de afstand.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Extra knoppen op de kaart.</summary>
+    [Parameter]
+    public RenderFragment? Tools { get; set; }
+
+    private ElementReference _svg;
+    private MapGestures? _gestures;
+    private MapWindow? _window;
+    private IReadOnlyCollection<TrackPoint>? _wanted;
+    private TrackPoint? _shownPosition;
+    private TrackPoint? _located;
+    private bool _following = true;
+    private bool _tiles;
+    private bool _aerial;
+    private bool _settle;
+    private string? _problem;
+    private CachedPath? _routePath;
+    private CachedPath? _trailPath;
+
+    /// <summary>Brengt deze punten in beeld.</summary>
+    public void Show(IReadOnlyCollection<TrackPoint> points)
+    {
+        _wanted = points;
+        if (_window is { } window)
+        {
+            _window = MapWindow.Fit(points, window.Width, window.Height);
+        }
+
+        StateHasChanged();
+    }
+
+    protected override async Task OnInitializedAsync() => _tiles = (await Data.GetSettingsAsync()).ShowMapTiles;
+
+    protected override void OnParametersSet()
+    {
+        if (Position is { } position && position != _shownPosition)
+        {
+            var isFirst = _shownPosition is null;
+            _shownPosition = position;
+            if (_following && _window is { } window)
+            {
+                _window = isFirst ? MapWindow.Around(position, FollowZoom, window.Width, window.Height) : window.CenterOn(position);
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _gestures = new MapGestures(Js, this);
+            await _gestures.AttachAsync(_svg);
+        }
+        else if (_settle)
+        {
+            _settle = false;
+            _gestures?.Settle();
+        }
+    }
+
+    public void Dispose() => _gestures?.Dispose();
+
+    [JSInvokable]
+    public void OnResized(double width, double height)
+    {
+        if (width < 1 || height < 1)
+        {
+            return;
+        }
+
+        _window = _window is { } window
+            ? window with { Width = width, Height = height }
+            : Position is { } position
+                ? MapWindow.Around(position, FollowZoom, width, height)
+                : MapWindow.Fit(_wanted ?? Route?.Points ?? [], width, height);
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnMoved(double scale, double x, double y)
+    {
+        _following = false;
+        Change(w => w.Transform(scale, x, y));
+    }
+
+    [JSInvokable]
+    public void OnZoomed(double steps, double x, double y) => Change(w => w.ZoomTo(w.Zoom + steps, x, y));
+
+    [JSInvokable]
+    public async Task OnTapped(double x, double y)
+    {
+        if (_window is { } window)
+        {
+            await Tapped.InvokeAsync(window.Unproject(x, y));
+        }
+    }
+
+    [JSInvokable]
+    public Task OnStopTapped(int index) => StopTapped.InvokeAsync(index);
+
+    [JSInvokable]
+    public async Task OnStopMoved(int index, double x, double y)
+    {
+        _settle = true;
+        if (_window is { } window && Stops is not null && index < Stops.Count)
+        {
+            var (left, top) = window.Project(Stops[index].Position);
+            await StopMoved.InvokeAsync((index, window.Unproject(left + x, top + y)));
+        }
+    }
+
+    private void Change(Func<MapWindow, MapWindow> change)
+    {
+        _settle = true;
+        _window = _window is null ? null : change(_window);
+        StateHasChanged();
+    }
+
+    private void ZoomStep(int step) => _window = _window?.ZoomTo(Math.Round(_window.Zoom) + step, _window.Width / 2, _window.Height / 2);
+
+    private async Task LocateAsync()
+    {
+        _problem = null;
+        if (Position is null)
+        {
+            _located = await Device.GetPositionAsync();
+            if (_located is null)
+            {
+                _problem = "Je locatie is niet bekend. Kijk of de app je locatie mag gebruiken.";
+                return;
+            }
+        }
+
+        _following = true;
+        if ((Position ?? _located) is { } position && _window is { } window)
+        {
+            _window = MapWindow.Around(position, Math.Max(window.Zoom, FollowZoom), window.Width, window.Height);
+        }
+    }
+
+    private IEnumerable<(int Kilometer, double X, double Y)> KilometerMarks(MapWindow window)
+    {
+        if (Route is null)
+        {
+            yield break;
+        }
+
+        // Ver uitgezoomd niet elke kilometer, anders staan de bolletjes over elkaar.
+        var pixels = 1000 / window.MetersPerPixel;
+        var step = new[] { 1, 2, 5, 10, 25 }.FirstOrDefault(s => s * pixels >= 45, 50);
+        for (var kilometer = step; kilometer * 1000 <= Route.DistanceMeters; kilometer += step)
+        {
+            var (x, y) = window.Project(Route.PointAt(kilometer * 1000));
+            yield return (kilometer, x, y);
+        }
+    }
+
+    private string PathFor(ref CachedPath? cache, IReadOnlyList<TrackPoint> points)
+    {
+        if (cache is null || cache.Points != points || cache.Count != points.Count || cache.Window != _window)
+        {
+            cache = new CachedPath(points, points.Count, _window!, _window!.Path(points));
+        }
+
+        return cache.Path;
+    }
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private sealed record CachedPath(IReadOnlyList<TrackPoint> Points, int Count, MapWindow Window, string Path);
+}

@@ -8,7 +8,7 @@
 
 <div class="page">
     <h1 tabindex="-1">Importeren</h1>
-    <p>Kies bestanden van je horloge, een andere app of een routesite: FIT, GPX, TCX of een zip-bestand daarmee. Een loop wordt een activiteit, een getekende route komt bij je routes.</p>
+    <p>Kies bestanden van je horloge of een andere app: FIT, GPX, TCX of een zip-bestand daarmee. Een loop wordt een activiteit, een getekende route komt bij je routes.</p>
     <label class="field card">
         <span>Bestanden</span>
         <input type="file" multiple accept="@WorkoutFiles.Extensions" disabled="@(_busy is not null)" @ref="_input" @onchange="AddFilesAsync" />
@@ -110,13 +110,9 @@
         {
             await ReadAsync(content.Files);
         }
-        else if (RouteLink.TryParse(content.Text, out var link))
-        {
-            Navigation.NavigateTo($"routes/nieuw?link={Uri.EscapeDataString(link.Url)}", replace: true);
-        }
         else
         {
-            _errors.Add("In wat je deelde zit geen training, route of routelink.");
+            _errors.Add("In wat je deelde zit geen bestand met een training of route.");
         }
     }
 
@@ -216,7 +212,7 @@
                 }
                 else if (track is not null)
                 {
-                    var route = SavedRouteFactory.Create(name, track, link: null);
+                    var route = SavedRouteFactory.Create(name, track);
                     await Data.SaveRouteAsync(route, track);
                     target = selected.Count == 1 ? $"routes/{route.Id}" : target;
                 }

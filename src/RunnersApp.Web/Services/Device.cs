@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Web.Services;
 
@@ -41,6 +42,10 @@ public sealed class Device(IJSRuntime js)
 
     public async Task WatchPositionAsync(DotNetObjectReference<RecordingSession> listener) =>
         await (await _module.Value).InvokeVoidAsync("watchPosition", listener);
+
+    /// <summary>Vraagt eenmalig waar het apparaat is; <c>null</c> als dat niet mag of niet lukt.</summary>
+    public async Task<TrackPoint?> GetPositionAsync() =>
+        await (await _module.Value).InvokeAsync<double[]?>("getPosition") is [var latitude, var longitude] ? new TrackPoint(latitude, longitude) : null;
 
     /// <summary>Houdt het scherm aan zonder GPS.</summary>
     public async Task KeepAwakeAsync() => await (await _module.Value).InvokeVoidAsync("keepAwake");

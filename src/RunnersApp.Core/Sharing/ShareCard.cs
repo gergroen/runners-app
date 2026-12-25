@@ -49,6 +49,18 @@ public sealed record ShareCard
         };
     }
 
+    /// <summary>Een route om na te lopen: de hele lijn gaat mee, ook start en finish.</summary>
+    public static ShareCard ForRoute(string name, Track route)
+    {
+        List<ShareFact> facts = [new("Afstand", Dutch.Kilometers(route.DistanceMeters))];
+        if (route.ElevationGainMeters >= 1)
+        {
+            facts.Add(new("Hoogtemeters", Dutch.Meters(route.ElevationGainMeters)));
+        }
+
+        return new ShareCard { Kind = "Route", Title = name, Facts = facts, Route = EncodeLine(route, 2, MaxPlannedPoints) };
+    }
+
     public static ShareCard ForRecord(PersonalRecord record) => new()
     {
         Kind = "Persoonlijk record",
@@ -78,17 +90,16 @@ public sealed record ShareCard
     private static string? EncodeRoute(Track track)
     {
         var visible = TrackEditing.HideEnds(track, HiddenRadiusMeters);
-        if (visible.Points.Count < 2)
-        {
-            return null;
-        }
+        return visible.Points.Count < 2 ? null : EncodeLine(visible, 5, MaxRoutePoints);
+    }
 
-        var tolerance = 5d;
-        var simplified = TrackEditing.Simplify(visible, tolerance);
-        while (simplified.Points.Count > MaxRoutePoints)
+    private static string EncodeLine(Track track, double tolerance, int maxPoints)
+    {
+        var simplified = TrackEditing.Simplify(track, tolerance);
+        while (simplified.Points.Count > maxPoints)
         {
             tolerance *= 1.5;
-            var next = TrackEditing.Simplify(visible, tolerance);
+            var next = TrackEditing.Simplify(track, tolerance);
             if (next.Points.Count == simplified.Points.Count && tolerance > 1000)
             {
                 break;
@@ -102,4 +113,5 @@ public sealed record ShareCard
 
     public const double HiddenRadiusMeters = 200;
     private const int MaxRoutePoints = 250;
+    private const int MaxPlannedPoints = 600;
 }

@@ -1,15 +1,22 @@
 using Microsoft.JSInterop;
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Routes;
 using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Web.Services;
 
+/// <summary>De route die de loper tijdens een opname volgt.</summary>
+public sealed record FollowedRoute(Guid Id, string Name, RouteFollower Follower);
+
 /// <summary>De lopende opname, of een schema dat zonder opname loopt. Leeft buiten de pagina, zodat je tijdens het lopen kunt rondkijken.</summary>
 public sealed class RecordingSession(Device device, RunnersData data, TimeProvider time) : IDisposable
 {
     private static readonly TimeSpan DraftInterval = TimeSpan.FromSeconds(15);
+
+    /// <summary>Een grovere meting zegt niet of je nog op de route zit.</summary>
+    private const double MaxFollowAccuracyMeters = 50;
 
     private DotNetObjectReference<RecordingSession>? _self;
     private DateTimeOffset _lastDraft;
@@ -21,6 +28,12 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     /// <summary>Het schema dat meeloopt, als de loper er een koos.</summary>
     public IntervalProgress? Intervals { get; private set; }
+
+    /// <summary>De route om te volgen, als de loper er een koos.</summary>
+    public FollowedRoute? Route { get; private set; }
+
+    /// <summary>De laatste plek die de GPS doorgaf.</summary>
+    public TrackPoint? Position { get; private set; }
 
     /// <summary>Alleen het schema met fluitje: geen GPS, en na afloop wordt er niets bewaard.</summary>
     public bool ScheduleOnly { get; private set; }
@@ -67,7 +80,8 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     /// <param name="plan">Schema voor een nieuwe opname; bij verdergaan telt het schema dat al loopt.</param>
     /// <param name="scheduleOnly">Loop alleen het schema, zonder GPS en zonder iets te bewaren.</param>
-    public async Task StartAsync(IntervalPlan? plan = null, bool scheduleOnly = false)
+    /// <param name="route">Route om te volgen bij een nieuwe opname.</param>
+    public async Task StartAsync(IntervalPlan? plan = null, bool scheduleOnly = false, FollowedRoute? route = null)
     {
         var isNew = Recorder is null;
         if (Recorder is null)
@@ -75,6 +89,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             Recorder = new RunRecorder();
             Intervals = plan is null ? null : new IntervalProgress(plan);
             ScheduleOnly = scheduleOnly && plan is not null;
+            Route = ScheduleOnly ? null : route;
         }
 
         Recorder.Start(time.GetUtcNow());
@@ -139,9 +154,25 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             }
         }
 
+        if (draft.RouteId is { } id)
+        {
+            Route = await LoadRouteAsync(id);
+            Position = Recorder.PointCount > 0 ? Recorder.Points[^1] : null;
+            foreach (var point in Recorder.Points)
+            {
+                Route?.Follower.Update(point);
+            }
+        }
+
         Changed?.Invoke();
         return true;
     }
+
+    /// <returns>De route om te volgen, of <c>null</c> als hij niet (meer) bestaat.</returns>
+    public async Task<FollowedRoute?> LoadRouteAsync(Guid id) =>
+        await data.GetRouteAsync(id) is { } route && await data.GetTrackAsync(id) is { } track
+            ? new FollowedRoute(id, route.Name, new RouteFollower(track))
+            : null;
 
     /// <returns>De bewaarde activiteit, of <c>null</c> als er te weinig is gemeten.</returns>
     public async Task<Activity?> FinishAsync(string title, ActivityType type)
@@ -194,6 +225,12 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     public async Task OnPosition(double latitude, double longitude, double accuracy, double? altitude, double timestamp)
     {
         Problem = null;
+        Position = new TrackPoint(latitude, longitude);
+        if (accuracy <= MaxFollowAccuracyMeters && Recorder is { State: RecorderState.Running })
+        {
+            Route?.Follower.Update(Position.Value);
+        }
+
         var added = Recorder?.Add(
             latitude,
             longitude,
@@ -243,7 +280,8 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     private async Task ResetAsync()
     {
-        (Recorder, Intervals, ScheduleOnly, ScreenOff, Problem, IsMuted) = (null, null, false, false, null, false);
+        (Recorder, Intervals, Route, Position) = (null, null, null, null);
+        (ScheduleOnly, ScreenOff, Problem, IsMuted) = (false, false, null, false);
         ScheduleBlockEnd();
         await device.DisableSoundAsync();
         await device.UnloadTrackAsync();
@@ -361,7 +399,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         try
         {
             await data.SaveDraftAsync(new RecordingDraft(
-                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff));
+                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff, Route?.Id));
         }
         catch (StorageException e)
         {

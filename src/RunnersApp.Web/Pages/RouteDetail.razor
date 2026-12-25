@@ -19,13 +19,29 @@
         {
             <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" />
         }
-        @if (route.Link is { } link && RouteSite.Find(link.Provider) is { } site)
+        else
         {
-            <p><a class="button" href="@link.Url" target="_blank" rel="noopener noreferrer">Open op @site.Name</a></p>
+            <p class="message">Van deze route was alleen een link naar een andere site bewaard, geen kaart. Teken hem opnieuw om hem te gebruiken.</p>
+        }
+        <div class="row">
+            @if (_track is not null)
+            {
+                <a class="button" href="opnemen?route=@route.Id">Route lopen</a>
+            }
+            <a class="button @(_track is null ? null : "quiet")" href="routes/@route.Id/aanpassen">@(_track is null ? "Route tekenen" : "Aanpassen")</a>
+        </div>
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
         }
         @if (_track is not null)
         {
-            <SiteUpload Name="@route.Name" Track="_track" />
+            @if (_showHeights)
+            {
+                <RouteHeights Track="_track" Loaded="SaveHeightsAsync" />
+            }
+            <SharePanel Card="ShareCard.ForRoute(route.Name, _track)" Note="De hele route gaat mee, ook start en finish. Begint hij bij je huis, dan ziet de ontvanger dat." />
+            <WatchExport Name="@route.Name" Track="_track" />
         }
         <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
     </div>
@@ -45,13 +61,32 @@ else if (_loaded)
     private bool _loaded;
     private SavedRoute? _route;
     private Track? _track;
+    private bool _showHeights;
+    private string? _error;
 
     protected override async Task OnParametersSetAsync()
     {
         var route = await Data.GetRouteAsync(Id);
         _track = route is { HasTrack: true } ? await Data.GetTrackAsync(Id) : null;
         _route = route;
+
+        // Hoogtes ophalen mag alleen als de kaart aan staat; wat al bewaard is, kan altijd.
+        _showHeights = _track is { HasElevation: true } || (await Data.GetSettingsAsync()).ShowMapTiles;
         _loaded = true;
+    }
+
+    private async Task SaveHeightsAsync(Track track)
+    {
+        (_track, _error) = (track, null);
+        _route = _route! with { ElevationGainMeters = track.ElevationGainMeters };
+        try
+        {
+            await Data.SaveRouteAsync(_route, track);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
     }
 
     private async Task DeleteAsync()

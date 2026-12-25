@@ -1,0 +1,126 @@
+using System.Globalization;
+using System.Text;
+
+namespace RunnersApp.Core.Tracks;
+
+/// <summary>
+/// Het stuk kaart dat in beeld is op een kaart die je kunt verschuiven en zoomen. Het midden staat in
+/// kaartpixels bij zoom 0 (<see cref="WebMercator"/>), alle andere maten in pixels op het scherm.
+/// </summary>
+public sealed record MapWindow(double CenterX, double CenterY, double Zoom, double Width, double Height)
+{
+    public const double MinZoom = 7;
+    public const double MaxZoom = 19;
+
+    private const double MaxFitZoom = 17;
+
+    /// <summary>Kleinere stapjes zie je niet en maken de tekening alleen maar zwaarder.</summary>
+    private const double MinStepPixels = 1.5;
+
+    private double Scale => Math.Pow(2, Zoom);
+
+    public TrackPoint Center => WebMercator.ToPoint(CenterX, CenterY);
+
+    public double MetersPerPixel =>
+        40_075_017 * Math.Cos(double.DegreesToRadians(Center.Latitude)) / (WebMercator.TileSize * Scale);
+
+    public static MapWindow Around(TrackPoint center, double zoom, double width, double height)
+    {
+        var (x, y) = WebMercator.FromPoint(center);
+        return new MapWindow(x, y, Math.Clamp(zoom, MinZoom, MaxZoom), width, height);
+    }
+
+    /// <summary>Kiest het beeld waar alle punten in passen; zonder punten is dat heel Nederland.</summary>
+    public static MapWindow Fit(IReadOnlyCollection<TrackPoint> points, double width, double height, double padding = 40)
+    {
+        if (points.Count == 0)
+        {
+            return Around(new TrackPoint(52.15, 5.3), MinZoom, width, height);
+        }
+
+        var world = points.Select(WebMercator.FromPoint).ToList();
+        var (minX, maxX) = (world.Min(p => p.X), world.Max(p => p.X));
+        var (minY, maxY) = (world.Min(p => p.Y), world.Max(p => p.Y));
+        var scale = Math.Min(
+            Math.Max(1, width - (2 * padding)) / Math.Max(1e-9, maxX - minX),
+            Math.Max(1, height - (2 * padding)) / Math.Max(1e-9, maxY - minY));
+        return new MapWindow(
+            (minX + maxX) / 2,
+            (minY + maxY) / 2,
+            Math.Clamp(Math.Log2(scale), MinZoom, MaxFitZoom),
+            width,
+            height);
+    }
+
+    public (double X, double Y) Project(TrackPoint point)
+    {
+        var (x, y) = WebMercator.FromPoint(point);
+        return (((x - CenterX) * Scale) + (Width / 2), ((y - CenterY) * Scale) + (Height / 2));
+    }
+
+    public TrackPoint Unproject(double x, double y) =>
+        WebMercator.ToPoint(CenterX + ((x - (Width / 2)) / Scale), CenterY + ((y - (Height / 2)) / Scale));
+
+    /// <summary>Verwerkt een gebaar dat elk beeldpunt <c>p</c> naar <c>p * scale + (x, y)</c> bracht.</summary>
+    public MapWindow Transform(double scale, double x, double y) => this with
+    {
+        CenterX = CenterX + ((((Width / 2) - x) / scale) - (Width / 2)) / Scale,
+        CenterY = CenterY + ((((Height / 2) - y) / scale) - (Height / 2)) / Scale,
+        Zoom = Math.Clamp(Zoom + Math.Log2(scale), MinZoom, MaxZoom),
+    };
+
+    /// <summary>Zoomt in of uit, waarbij het gegeven beeldpunt op zijn plek blijft.</summary>
+    public MapWindow ZoomTo(double zoom, double x, double y)
+    {
+        var scale = Math.Pow(2, Math.Clamp(zoom, MinZoom, MaxZoom) - Zoom);
+        return Transform(scale, x - (x * scale), y - (y * scale));
+    }
+
+    public MapWindow CenterOn(TrackPoint point)
+    {
+        var (x, y) = WebMercator.FromPoint(point);
+        return this with { CenterX = x, CenterY = y };
+    }
+
+    /// <param name="margin">Zoveel pixels buiten beeld ook meenemen, zodat verschuiven niet meteen een leeg vlak toont.</param>
+    /// <returns>De tegels en de maat waarop ze getekend worden.</returns>
+    public (double Size, IReadOnlyList<MapTile> Tiles) Tiles(double margin = 0)
+    {
+        var zoom = (int)Math.Round(Zoom);
+        var size = WebMercator.TileSize * Math.Pow(2, Zoom - zoom);
+        var (left, top) = ((CenterX * Scale) - (Width / 2), (CenterY * Scale) - (Height / 2));
+        var count = 1 << zoom;
+        var tiles = new List<MapTile>();
+        for (var y = Math.Max(0, (int)Math.Floor((top - margin) / size)); y < count && y * size < top + Height + margin; y++)
+        {
+            for (var x = Math.Max(0, (int)Math.Floor((left - margin) / size)); x < count && x * size < left + Width + margin; x++)
+            {
+                tiles.Add(new MapTile(zoom, x, y, (x * size) - left, (y * size) - top));
+            }
+        }
+
+        return (size, tiles);
+    }
+
+    /// <summary>De lijn als SVG-pad, zonder punten die op het scherm samenvallen.</summary>
+    public string Path(IReadOnlyList<TrackPoint> points)
+    {
+        var path = new StringBuilder();
+        (double X, double Y) last = default;
+        for (var i = 0; i < points.Count; i++)
+        {
+            var (x, y) = Project(points[i]);
+            var starts = i == 0 || points[i].StartsSegment;
+            var ends = i == points.Count - 1 || points[i + 1].StartsSegment;
+            if (!starts && !ends && Math.Abs(x - last.X) < MinStepPixels && Math.Abs(y - last.Y) < MinStepPixels)
+            {
+                continue;
+            }
+
+            path.Append(CultureInfo.InvariantCulture, $"{(starts ? 'M' : 'L')}{x:0.#} {y:0.#}");
+            last = (x, y);
+        }
+
+        return path.ToString();
+    }
+}

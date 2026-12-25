@@ -78,6 +78,24 @@ public sealed class Track
 
     public double ElevationGainMeters { get; }
 
+    /// <summary>De plek op een afstand langs het spoor; voorbij het eind is dat het laatste punt.</summary>
+    public TrackPoint PointAt(double meters)
+    {
+        var index = FirstIndexAtOrAfter(meters);
+        if (index == 0 || Points[index].StartsSegment)
+        {
+            return Points[index];
+        }
+
+        var (from, to) = (Points[index - 1], Points[index]);
+        var length = _distance[index] - _distance[index - 1];
+        var part = length <= 0 ? 1 : Math.Clamp((meters - _distance[index - 1]) / length, 0, 1);
+        return new TrackPoint(
+            double.Lerp(from.Latitude, to.Latitude, part),
+            double.Lerp(from.Longitude, to.Longitude, part),
+            from.Elevation is { } low && to.Elevation is { } high ? double.Lerp(low, high, part) : null);
+    }
+
     /// <summary>Kilometertijden in beweegtijd. Een laatste stukje korter dan 50 meter vervalt.</summary>
     public IReadOnlyList<Split> Splits(double every = 1000)
     {

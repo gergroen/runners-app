@@ -1,0 +1,20 @@
+@inject Device Device
+
+<section class="card stack">
+    <h2>Naar je horloge of een andere app</h2>
+    <div class="row"><button class="button quiet" type="button" @onclick="DownloadAsync">GPX downloaden</button></div>
+    <ul class="steps">
+        <li>Garmin: <span class="muted">importeer het bestand als koers in Garmin Connect en stuur die naar je horloge.</span></li>
+        <li>Samsung: <span class="muted">importeer het bestand als routedoel in Samsung Health. Dat kan alleen op de Galaxy Watch5 Pro en Watch Ultra, en is volgens Samsung bedoeld voor wandelen en fietsen.</span></li>
+    </ul>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public required string Name { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Track Track { get; set; }
+
+    private Task DownloadAsync() => Device.DownloadAsync(FileNames.From(Name, "gpx"), "application/gpx+xml", Gpx.Write(Name, Track));
+}

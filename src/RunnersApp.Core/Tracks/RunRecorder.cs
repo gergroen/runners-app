@@ -26,6 +26,9 @@ public sealed class RunRecorder
 
     public int PointCount => _points.Count;
 
+    /// <summary>De punten tot nu toe; groeit mee met de opname.</summary>
+    public IReadOnlyList<TrackPoint> Points => _points;
+
     /// <summary>Nauwkeurigheid van de laatste meting in meters, ook als die is afgekeurd.</summary>
     public double? LastAccuracyMeters { get; private set; }
 

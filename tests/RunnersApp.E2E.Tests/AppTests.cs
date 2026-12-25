@@ -9,7 +9,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace RunnersApp.E2E.Tests;
 
-public sealed class AppTests(PublishedSite site) : IAsyncLifetime
+public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
 
@@ -42,7 +42,7 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         _page.Console += (_, message) =>
         {
             // Een 404-status op een rechtstreeks adres hoort bij GitHub Pages.
-            if (message.Type == "error" && !message.Text.Contains("404", StringComparison.Ordinal))
+            if (message.Type == "error" && !message.Text.Contains("404", StringComparison.Ordinal) && !IsExpectedMapError(message.Text))
             {
                 AddProblem(message.Text);
             }
@@ -52,8 +52,8 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await _context.DisposeAsync();
-        Assert.Empty(_problems);
-        Assert.Empty(_foreignRequests);
+        Assert.True(_problems.Count == 0, string.Join(Environment.NewLine, _problems));
+        Assert.DoesNotContain(_foreignRequests, url => !IsAllowedMapRequest(url));
     }
 
     [Fact]
@@ -126,26 +126,6 @@ public sealed class AppTests(PublishedSite site) : IAsyncLifetime
         var bytes = await File.ReadAllBytesAsync((await download.PathAsync())!, TestContext.Current.CancellationToken);
         Assert.Equal("PNG", Encoding.ASCII.GetString(bytes, 1, 3));
         Assert.True(bytes.Length > 10_000);
-    }
-
-    [Fact]
-    public async Task Route_link_and_gpx_become_an_offline_route()
-    {
-        await OpenAsync("routes/nieuw");
-        await _page.GetByLabel("Plak de link").FillAsync("Kijk: https://www.runnermaps.nl/route/230997");
-        await Expect(_page.GetByText("Route 230997 op RunnerMaps herkend.")).ToBeVisibleAsync();
-        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Open route op RunnerMaps" }))
-            .ToHaveAttributeAsync("href", "https://www.runnermaps.nl/route/230997");
-        await _page.GetByLabel("Kies het GPX-bestand").SetInputFilesAsync(GpxFile("Rondje plas", 5_310, withTime: false));
-        await Expect(_page.GetByText("5,30 km")).ToBeVisibleAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
-
-        await Expect(Heading("Rondje plas")).ToBeVisibleAsync();
-        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Open op RunnerMaps" })).ToBeVisibleAsync();
-        var download = await _page.RunAndWaitForDownloadAsync(() =>
-            _page.GetByRole(AriaRole.Button, new() { Name = "GPX downloaden" }).ClickAsync());
-        var gpx = Gpx.Read(await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken));
-        Assert.Equal(5_310, gpx.Track.DistanceMeters, 5.0);
     }
 
     [Fact]

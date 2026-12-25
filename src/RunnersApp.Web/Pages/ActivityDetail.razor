@@ -84,7 +84,7 @@
         <SharePanel Card="_card!" CardWithRoute="_cardWithRoute" />
         @if (_track is not null)
         {
-            <SiteUpload Name="@activity.Title" Track="_track" />
+            <WatchExport Name="@activity.Title" Track="_track" />
         }
         <div class="row">
             <a class="button quiet" href="activiteiten/@activity.Id/bewerken">Bewerken</a>
@@ -135,7 +135,7 @@ else if (_loaded)
     private async Task SaveAsRouteAsync()
     {
         var track = new Track(_track!.Points.Select(p => p with { Time = null }));
-        var route = SavedRouteFactory.Create(_activity!.Title, track, link: null);
+        var route = SavedRouteFactory.Create(_activity!.Title, track);
         await Data.SaveRouteAsync(route, track);
         Navigation.NavigateTo($"routes/{route.Id}");
     }

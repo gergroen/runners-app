@@ -197,6 +197,35 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .map .end { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
 .map .start { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
 
+.livemap { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.livemap > .map { height: clamp(16rem, 48vh, 34rem); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; border-radius: 0; }
+.livemap > .map:focus-visible { outline-offset: -3px; }
+.livemap > .map.drawing { cursor: crosshair; }
+.map image { pointer-events: none; }
+.map .trail { fill: none; stroke: var(--series); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.map .mark { pointer-events: none; }
+.map .mark circle { fill: var(--surface); stroke: var(--route); stroke-width: 2; }
+.map .mark text { fill: var(--ink); font-size: 11px; font-weight: 650; }
+.map .stop { cursor: grab; }
+.map .stop:focus { outline: none; }
+.map .stop .hit { fill: transparent; }
+.map .stop .dot { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
+.map .stop.first .dot { fill: var(--ink); }
+.map .stop.selected .dot, .map .stop:focus-visible .dot { fill: var(--action); stroke: var(--surface); }
+.map .marker { fill: var(--series); stroke: var(--surface); stroke-width: 3; }
+.map .me { pointer-events: none; fill: var(--series); }
+.map .me circle:first-child { opacity: .25; }
+.map .me .dot { stroke: #fff; stroke-width: 3; }
+.map .crosshair { display: none; fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
+.map:focus-visible .crosshair { display: block; }
+.livemap .status, .livemap .controls button { background: var(--surface); color: var(--ink); border: 1px solid var(--axis); }
+.livemap .status { position: absolute; top: .6rem; left: .6rem; max-width: calc(100% - 5rem); padding: .3rem .8rem; border-radius: 999px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.livemap .controls { position: absolute; top: .6rem; right: .6rem; display: grid; gap: .4rem; }
+.livemap .controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.search { display: flex; gap: .6rem; }
+.search input { flex: 1; min-width: 0; }
+.link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--action); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+
 .chart { display: block; width: 100%; max-width: 35rem; height: auto; margin: 0 auto; overflow: visible; }
 .chart text { fill: var(--ink-2); font-size: 10px; }
 .chart .value { fill: var(--ink); font-weight: 600; }
@@ -204,6 +233,10 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .chart .axis { stroke: var(--axis); }
 .chart .bar { fill: var(--series); }
 .chart .dim .bar { opacity: .45; }
+.chart .profile { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+.chart .area { fill: var(--series); opacity: .15; }
+.chart .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.chart.heights .axis { pointer-events: none; }
 .chart .slot { fill: transparent; }
 .chart .slot:focus-visible { outline: none; stroke: var(--series); }
 .chart .tip rect { fill: var(--surface); stroke: var(--axis); }

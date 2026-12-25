@@ -1,0 +1,386 @@
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using RunnersApp.Core.Formatting;
+using RunnersApp.Core.Tests;
+using RunnersApp.Core.Tracks;
+using static Microsoft.Playwright.Assertions;
+
+namespace RunnersApp.E2E.Tests;
+
+/// <summary>Routes tekenen en volgen, op het verzonnen stratenplan van <see cref="PdokFiles"/>.</summary>
+public sealed partial class AppTests
+{
+    private const string MapOffline = "net::ERR_INTERNET_DISCONNECTED";
+
+    /// <summary>De plaats die de zoekfunctie vindt; ligt op een kruising.</summary>
+    private static readonly TrackPoint Found = Crossing(4, 4);
+
+    private bool _mapAllowed;
+    private bool _mapOffline;
+
+    /// <summary>Wat er in beeld hoort te zijn. Zo klopt een tik alleen als de app hetzelfde uitrekent.</summary>
+    private MapWindow _window = null!;
+
+    private ILocator Map => _page.GetByRole(AriaRole.Application);
+
+    private ILocator Stops => _page.Locator("[data-stop]");
+
+    [Fact]
+    public async Task Route_is_drawn_along_the_streets_and_can_be_changed_later()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes");
+        await ClickLinkAsync("Route tekenen");
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Kaart aanzetten" })).ToBeVisibleAsync();
+        Assert.Empty(_foreignRequests);
+        await OpenMapAsync();
+
+        await TapAsync(3, 2);
+        await TapAsync(5, 5);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
+
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Lijn naar het volgende punt" }).GetByText("Rechte lijn").ClickAsync();
+        await TapAsync(3, 3);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3) + Geo.Distance(Crossing(5, 5), Crossing(3, 3)));
+        await ClickAsync("Ongedaan maken");
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
+
+        await DragStopAsync(1, 3, 5);
+        await ExpectDrawnAsync(Streets(rows: 0, columns: 3));
+        await _page.GetByLabel("Naam").FillAsync("Proefrondje");
+        await ClickAsync("Bewaren");
+        await Expect(Heading("Proefrondje")).ToBeVisibleAsync();
+        await ReloadAsync();
+        await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Proefrondje" })).ToBeVisibleAsync();
+
+        await ClickLinkAsync("Aanpassen");
+        await ExpectDrawnAsync(Streets(rows: 0, columns: 3));
+        await Expect(Stops).ToHaveCountAsync(2);
+        await ClickAsync("Zelfde weg terug");
+        await ExpectDrawnAsync(Streets(rows: 0, columns: 6));
+
+        // Weggaan zonder te bewaren vraagt eerst of dat de bedoeling is.
+        var questions = new List<string>();
+        _page.Dialog += (_, dialog) =>
+        {
+            questions.Add(dialog.Message);
+            _ = questions.Count == 1 ? dialog.DismissAsync() : dialog.AcceptAsync();
+        };
+        await ClickLinkAsync("Statistieken");
+        await Expect(Heading("Route aanpassen")).ToBeVisibleAsync();
+        await ExpectDrawnAsync(Streets(rows: 0, columns: 6));
+        await ClickLinkAsync("Routes");
+        await Expect(Heading("Routes")).ToBeVisibleAsync();
+        Assert.Equal(["Je route is nog niet bewaard. Toch weggaan?", "Je route is nog niet bewaard. Toch weggaan?"], questions);
+
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Proefrondje" }).ClickAsync();
+        await Expect(_page.GetByText(DistanceText(Streets(rows: 0, columns: 3))).First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Selected_point_can_be_changed_and_removed()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        await TapAsync(3, 2);
+        await TapAsync(3, 5);
+        await TapAsync(5, 5);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
+
+        await ClickStopAsync(1);
+        await Expect(_page.GetByRole(AriaRole.Group, new() { Name = "Punt 2" })).ToBeVisibleAsync();
+        await ClickAsync("Punt verwijderen");
+        await Expect(Stops).ToHaveCountAsync(2);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
+
+        await ClickStopAsync(1);
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Lijn naar dit punt" }).GetByText("Rechte lijn").ClickAsync();
+        await ExpectDrawnAsync(Geo.Distance(Crossing(3, 2), Crossing(5, 5)));
+        await ClickAsync("Punt ertussen");
+        await Expect(Stops).ToHaveCountAsync(3);
+        await ExpectDrawnAsync(Geo.Distance(Crossing(3, 2), Crossing(5, 5)));
+
+        await ClickAsync("Wissen");
+        await Expect(Stops).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" })).ToBeDisabledAsync();
+        await ClickAsync("Ongedaan maken");
+        await Expect(Stops).ToHaveCountAsync(3);
+    }
+
+    [Fact]
+    public async Task Map_moves_and_zooms_with_mouse_fingers_and_keyboard()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        await TapAsync(4, 3);
+
+        var (x, y) = await PlaceAsync(4, 4);
+        await _page.Mouse.MoveAsync(x, y);
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(x - 20, y + 10);
+        await _page.Mouse.MoveAsync(x - 50, y + 30);
+        await _page.Mouse.UpAsync();
+        _window = _window.Transform(1, -50, 30);
+        await TapAsync(4, 5);
+        await ExpectDrawnAsync(Streets(rows: 0, columns: 2));
+
+        // Twee vingers uit elkaar: van 100 naar 160 beeldpunten.
+        var box = await ScrollToMapAsync();
+        var (middleX, middleY) = (box.X + 180, box.Y + 250);
+        await using (var touch = await _context.NewCDPSessionAsync(_page))
+        {
+            await FingersAsync(touch, "touchStart", middleX, middleY, 50);
+            await FingersAsync(touch, "touchMove", middleX, middleY, 65);
+            await FingersAsync(touch, "touchMove", middleX, middleY, 80);
+            await touch.SendAsync("Input.dispatchTouchEvent", new() { ["type"] = "touchEnd", ["touchPoints"] = Array.Empty<object>() });
+        }
+
+        _window = _window.ZoomTo(_window.Zoom + Math.Log2(1.6), 180, 250);
+        await TapAsync(5, 5);
+        await ExpectDrawnAsync(Streets(rows: 1, columns: 2));
+        await Expect(Stops).ToHaveCountAsync(3);
+
+        (x, y) = await PlaceAsync(4, 5);
+        await _page.Mouse.MoveAsync(x, y);
+        await _page.Mouse.WheelAsync(0, 150);
+        _window = _window.ZoomTo(_window.Zoom - 0.5, x - box.X, y - box.Y);
+        await TapAsync(5, 4);
+        await ExpectDrawnAsync(Streets(rows: 1, columns: 3));
+
+        // Zonder muis: met de pijltjes schuiven en met Enter een punt in het midden zetten.
+        await Map.FocusAsync();
+        await _page.Keyboard.PressAsync("ArrowUp");
+        await _page.Keyboard.PressAsync("Enter");
+        await Expect(Stops).ToHaveCountAsync(5);
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Mijn locatie" }).ClickAsync();
+        await Expect(_page.Locator(".livemap .me")).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Luchtfoto aan" }).ClickAsync();
+        await Expect(_page.Locator(".livemap image[href*=luchtfoto]").First).ToBeAttachedAsync();
+    }
+
+    [Fact]
+    public async Task Gpx_route_gets_heights_and_travels_by_file_and_link()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        await _page.GetByLabel("Of begin met een GPX-bestand").SetInputFilesAsync(GpxFile("Rondje plas", 5_310, withTime: false));
+        await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Rondje plas");
+        await ExpectDrawnAsync(5_310);
+
+        // De hoogtes uit het bestand gelden tot de lijn verandert; daarna komen ze van de kaart.
+        var heights = _page.GetByRole(AriaRole.Group, new() { Name = "Hoogteprofiel" });
+        await Expect(heights).ToBeVisibleAsync();
+        await ClickAsync("Omdraaien");
+        await Expect(heights).Not.ToBeVisibleAsync();
+        await ClickAsync("Bewaren");
+        await Expect(Heading("Rondje plas")).ToBeVisibleAsync();
+        await ClickAsync("Hoogteprofiel tonen");
+        await heights.Locator(".slot").Nth(40).HoverAsync();
+        await Expect(heights.Locator(".tip")).ToHaveTextAsync(new Regex(@"^\s*2,6 km: \d+ m\s*$"));
+        await ReloadAsync();
+        await Expect(heights).ToBeVisibleAsync();
+
+        var download = await _page.RunAndWaitForDownloadAsync(() => ClickAsync("GPX downloaden"));
+        var gpx = Gpx.Read(await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken));
+        Assert.Equal(5_310, gpx.Track.DistanceMeters, 15.0);
+        Assert.True(gpx.Track.HasElevation);
+
+        await ClickAsync("Link kopiëren");
+        await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
+        var link = Regex.Match(await _page.EvaluateAsync<string>("navigator.clipboard.readText()"), @"http\S+").Value;
+        await using var other = await site.Browser.NewContextAsync();
+        var page = await other.NewPageAsync();
+        await page.GotoAsync(link);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Bewaren in mijn routes" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Rondje plas" })).ToBeVisibleAsync();
+        await Expect(page.GetByText(DistanceText(5_310, margin: 30)).First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Route_is_followed_during_a_run_and_after_a_crash()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        await TapAsync(3, 3);
+        await TapAsync(5, 3);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 0));
+        await _page.GetByLabel("Naam").FillAsync("Rechtdoor");
+        await ClickAsync("Bewaren");
+        await ClickLinkAsync("Route lopen");
+
+        var left = _page.Locator(".livemap .status");
+        await Expect(left).ToHaveTextAsync(LeftText("Rechtdoor", Streets(rows: 2, columns: 0)));
+        await MoveToAsync(3, 3);
+        await ClickAsync("Start");
+        await Expect(_page.Locator(".livemap .me")).ToBeVisibleAsync();
+        await MoveToAsync(4, 3);
+        await Expect(left).ToHaveTextAsync(LeftText("Rechtdoor", Streets(rows: 1, columns: 0)));
+
+        var warning = _page.GetByText("Je bent van de route af.");
+        await Expect(warning).Not.ToBeVisibleAsync();
+        await MoveToAsync(4.2, 3.8);
+        await Expect(warning).ToBeVisibleAsync();
+        await MoveToAsync(4.5, 3);
+        await Expect(warning).Not.ToBeVisibleAsync();
+        await ClickAsync("Pauze");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
+
+        // Onderweg is er niet altijd internet; dan is er geen kaartachtergrond, maar de route werkt gewoon.
+        await WaitForOfflineAsync();
+        _mapOffline = true;
+        await _context.SetOfflineAsync(true);
+        await ReloadAsync();
+
+        await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Application, new() { Name = "Kaart van Rechtdoor" })).ToBeVisibleAsync();
+        await ClickAsync("Verder");
+        await MoveToAsync(5, 3);
+        await Expect(left).ToHaveTextAsync("Rechtdoor: nog 0,00 km");
+        await ClickAsync("Pauze");
+        _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await ClickAsync("Weggooien");
+        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" })).ToBeVisibleAsync();
+        await _context.SetOfflineAsync(false);
+    }
+
+    [Fact]
+    public async Task Drawing_without_connection_says_so_and_can_be_repaired()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        _mapOffline = true;
+        await TapAsync(3, 2);
+        await TapAsync(5, 5);
+
+        await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).ToBeVisibleAsync();
+        await ExpectDrawnAsync(Geo.Distance(Crossing(3, 2), Crossing(5, 5)));
+
+        _mapOffline = false;
+        await ClickAsync("Opnieuw proberen");
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
+        await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).Not.ToBeVisibleAsync();
+    }
+
+    private static TrackPoint Crossing(double row, double column) =>
+        new(PdokFiles.South + (row * PdokFiles.Step), PdokFiles.West + (column * PdokFiles.Step));
+
+    /// <summary>Lengte van een weg over zoveel straten.</summary>
+    private static double Streets(int rows, int columns) =>
+        (rows * Geo.Distance(Crossing(4, 4), Crossing(5, 4))) + (columns * Geo.Distance(Crossing(4, 4), Crossing(4, 5)));
+
+    /// <summary>Een tik zit er hooguit een paar meter naast; de app toont tientallen meters.</summary>
+    private static Regex DistanceText(double meters, double margin = 10) => new($"({Distances(meters, margin)})");
+
+    private static Regex LeftText(string name, double meters) => new($"^{name}: nog ({Distances(meters, 10)})$");
+
+    private static string Distances(double meters, double margin) =>
+        string.Join('|', Enumerable.Range(0, (int)(margin / 5 * 2) + 1).Select(i => Dutch.Kilometers(Math.Max(0, meters - margin + (i * 5)))).Distinct());
+
+    private bool IsAllowedMapRequest(string url) =>
+        _mapAllowed && (url.StartsWith("https://api.pdok.nl/", StringComparison.Ordinal) || url.StartsWith("https://service.pdok.nl/", StringComparison.Ordinal));
+
+    private bool IsExpectedMapError(string message) => _mapOffline && message.Contains(MapOffline, StringComparison.Ordinal);
+
+    /// <summary>Geeft zelf antwoord op alles wat de app aan PDOK vraagt.</summary>
+    private async Task FakeMapAsync()
+    {
+        _mapAllowed = true;
+        var pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+        var heights = PdokFiles.Heights(80, 80, 4.280, 52.030, 0.0005, (column, row) => (column / 4f) + (row / 8f));
+        await _context.RouteAsync(new Regex(@"^https://[a-z]+\.pdok\.nl/"), route =>
+        {
+            var url = route.Request.Url;
+            var (body, type) = url switch
+            {
+                _ when url.Contains("/brt-top10nl/", StringComparison.Ordinal) => (PdokFiles.Bytes(PdokFiles.Paths()), "application/geo+json"),
+                _ when url.Contains("/locatieserver/", StringComparison.Ordinal) => (PdokFiles.Bytes(PdokFiles.Place("Proefstraat, Testdorp", Found.Latitude, Found.Longitude)), "application/json"),
+                _ when url.Contains("/ahn/", StringComparison.Ordinal) => (heights, "image/tiff"),
+                _ => (pixel, "image/png"),
+            };
+            return _mapOffline
+                ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
+                : route.FulfillAsync(new() { BodyBytes = body, ContentType = type, Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" } });
+        });
+    }
+
+    /// <summary>Zet de kaart aan en zoekt een plaats, zodat het beeld vastligt.</summary>
+    private async Task OpenMapAsync()
+    {
+        await ClickAsync("Kaart aanzetten");
+        await Expect(Map).ToBeVisibleAsync();
+        await _page.GetByLabel("Zoek een plaats of straat").FillAsync("Proefstraat");
+        await ClickAsync("Zoek");
+        await ClickAsync("Proefstraat, Testdorp");
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Gevonden plaatsen" })).Not.ToBeVisibleAsync();
+
+        const double around = 0.004;
+        var box = await ScrollToMapAsync();
+        _window = MapWindow.Fit(
+            [new TrackPoint(Found.Latitude - around, Found.Longitude - around), new TrackPoint(Found.Latitude + around, Found.Longitude + around)],
+            box.Width,
+            box.Height);
+    }
+
+    private async Task<LocatorBoundingBoxResult> ScrollToMapAsync()
+    {
+        await Map.EvaluateAsync("map => map.scrollIntoView({ block: 'center', behavior: 'instant' })");
+        return (await Map.BoundingBoxAsync())!;
+    }
+
+    /// <summary>Waar een kruising op het scherm staat.</summary>
+    private async Task<(float X, float Y)> PlaceAsync(double row, double column)
+    {
+        var box = await ScrollToMapAsync();
+        var (x, y) = _window.Project(Crossing(row, column));
+        Assert.InRange(x, 1, box.Width - 1);
+        Assert.InRange(y, 1, box.Height - 1);
+        return ((float)(box.X + x), (float)(box.Y + y));
+    }
+
+    private async Task TapAsync(double row, double column)
+    {
+        var before = await Stops.CountAsync();
+        var (x, y) = await PlaceAsync(row, column);
+        await _page.Mouse.ClickAsync(x, y);
+        await Expect(Stops).ToHaveCountAsync(before + 1);
+    }
+
+    private Task ClickStopAsync(int index) => Stops.Nth(index).Locator(".hit").ClickAsync();
+
+    private async Task DragStopAsync(int index, double row, double column)
+    {
+        var (toX, toY) = await PlaceAsync(row, column);
+        var box = (await Stops.Nth(index).Locator(".dot").BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync((box.X + toX) / 2, (box.Y + toY) / 2);
+        await _page.Mouse.MoveAsync(toX, toY);
+        await _page.Mouse.UpAsync();
+    }
+
+    private static async Task FingersAsync(ICDPSession touch, string type, float x, float y, float apart) =>
+        await touch.SendAsync("Input.dispatchTouchEvent", new()
+        {
+            ["type"] = type,
+            ["touchPoints"] = new object[] { new { x = x - apart, y, id = 1 }, new { x = x + apart, y, id = 2 } },
+        });
+
+    private Task MoveToAsync(double row, double column)
+    {
+        var place = Crossing(row, column);
+        return _context.SetGeolocationAsync(new() { Latitude = (float)place.Latitude, Longitude = (float)place.Longitude, Accuracy = 5 });
+    }
+
+    private Task ExpectDrawnAsync(double meters) =>
+        Expect(_page.Locator(".livemap [role=status]")).ToHaveTextAsync(DistanceText(meters));
+
+    private Task ClickAsync(string button) => _page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync();
+
+    private Task ClickLinkAsync(string link) => _page.GetByRole(AriaRole.Link, new() { Name = link, Exact = true }).ClickAsync();
+}

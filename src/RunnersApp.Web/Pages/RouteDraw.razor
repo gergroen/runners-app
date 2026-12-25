@@ -1,0 +1,356 @@
+@page "/routes/nieuw"
+@page "/routes/{Id:guid}/aanpassen"
+@inject RunnersData Data
+@inject Device Device
+@inject PdokClient Maps
+@inject NavigationManager Navigation
+
+<PageTitle>@Title – Runners App</PageTitle>
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
+
+<div class="page">
+    <h1 tabindex="-1">@Title</h1>
+    @if (_settings is { ShowMapTiles: false })
+    {
+        <section class="card stack">
+            <h2>Kaart aanzetten</h2>
+            <p>Om te tekenen haalt de app de kaart, de paden en de hoogtes op bij PDOK, de open kaartdienst van de overheid.</p>
+            <p class="muted small">PDOK kan dan zien welk gebied je bekijkt en welke plaats je zoekt. Je loopjes en je bewaarde routes blijven op dit apparaat. Uitzetten kan altijd bij Instellingen.</p>
+            <div class="row"><button class="button" type="button" @onclick="EnableMapAsync">Kaart aanzetten</button></div>
+        </section>
+    }
+    else if (_loaded)
+    {
+        <section class="stack">
+            <form class="stack" @onsubmit="SearchAsync">
+                <label class="field" for="plaats"><span>Zoek een plaats of straat</span></label>
+                <div class="search">
+                    <input id="plaats" type="text" enterkeyhint="search" autocomplete="off" @bind="_query" />
+                    <button class="button quiet" type="submit">Zoek</button>
+                </div>
+            </form>
+            @if (_places is { Count: 0 })
+            {
+                <p class="muted small" role="status">Niets gevonden in Nederland.</p>
+            }
+            else if (_places is not null)
+            {
+                <ul class="list" aria-label="Gevonden plaatsen">
+                    @foreach (var place in _places)
+                    {
+                        <li><button class="link" type="button" @onclick="() => GoTo(place)">@place.Name</button></li>
+                    }
+                </ul>
+            }
+            <LiveMap @ref="_map" Label="Kaart om op te tekenen" Route="_plan.Track" Stops="_plan.Stops" Selected="_selected" Marker="_marker"
+                     Tapped="AddAsync" StopTapped="i => _selected = _selected == i ? null : i"
+                     StopMoved="m => EditAsync(plan => plan.Move(m.Index, m.Position))">
+                <ChildContent><strong role="status">@Dutch.Kilometers(_plan.Track.DistanceMeters)</strong>@(_busy ? " …" : "")</ChildContent>
+                <Tools>
+                    @if (_undo.Count > 0)
+                    {
+                        <button type="button" aria-label="Ongedaan maken" @onclick="UndoAsync">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8" /></svg>
+                        </button>
+                    }
+                </Tools>
+            </LiveMap>
+            @if (_selected is { } selected && selected < _plan.Stops.Count)
+            {
+                <fieldset class="stack">
+                    <legend>@(selected == 0 ? "Startpunt" : $"Punt {selected + 1}")</legend>
+                    <p class="muted small">Sleep het punt over de kaart om het te verplaatsen.</p>
+                    @if (selected > 0)
+                    {
+                        <div class="segments" role="group" aria-label="Lijn naar dit punt">
+                            <button type="button" aria-pressed="@Pressed(_plan.Stops[selected].Leg == LegKind.Paths)" @onclick="() => EditAsync(plan => plan.ChangeLeg(selected, LegKind.Paths))">Paden volgen</button>
+                            <button type="button" aria-pressed="@Pressed(_plan.Stops[selected].Leg == LegKind.Straight)" @onclick="() => EditAsync(plan => plan.ChangeLeg(selected, LegKind.Straight))">Rechte lijn</button>
+                        </div>
+                    }
+                    <div class="row">
+                        @if (selected > 0)
+                        {
+                            <button class="button quiet" type="button" @onclick="() => EditAsync(plan => plan.Split(selected))">Punt ertussen</button>
+                        }
+                        <button class="button danger" type="button" @onclick="() => RemoveAsync(selected)">Punt verwijderen</button>
+                        <button class="button quiet" type="button" @onclick="() => _selected = null">Klaar</button>
+                    </div>
+                </fieldset>
+            }
+            else
+            {
+                <div class="segments" role="group" aria-label="Lijn naar het volgende punt">
+                    <button type="button" aria-pressed="@Pressed(_leg == LegKind.Paths)" @onclick="() => _leg = LegKind.Paths">Paden volgen</button>
+                    <button type="button" aria-pressed="@Pressed(_leg == LegKind.Straight)" @onclick="() => _leg = LegKind.Straight">Rechte lijn</button>
+                </div>
+            }
+            @if (_plan.Stops.Count == 0)
+            {
+                <p class="muted small">Tik op de kaart waar je begint, en daarna op de punten waar je langs wilt.</p>
+            }
+            @if (_plan.Stops.Any(s => s.Problem == LegProblem.Unavailable))
+            {
+                <div class="message error stack" role="alert">
+                    <p>De paden zijn nu niet op te halen. Een stuk van je route is daarom een rechte lijn.</p>
+                    <div class="row"><button class="button quiet" type="button" @onclick="() => EditAsync(plan => plan.Retry())">Opnieuw proberen</button></div>
+                </div>
+            }
+            @if (_plan.Stops.Any(s => s.Problem == LegProblem.NoPath))
+            {
+                <p class="message" role="status">Voor een stuk van je route is geen weg of pad gevonden. Dat is nu een rechte lijn. Verplaats het punt, of zet er een punt tussen.</p>
+            }
+            <div class="row">
+                <button class="button quiet" type="button" disabled="@(!HasRoute)" @onclick="() => EditAsync(plan => plan.BackToStart(_leg))">Terug naar start</button>
+                <button class="button quiet" type="button" disabled="@(!HasRoute || _busy)" @onclick="() => EditAsync(plan => plan.OutAndBack())">Zelfde weg terug</button>
+                <button class="button quiet" type="button" disabled="@(!HasRoute || _busy)" @onclick="() => EditAsync(plan => plan.Reverse())">Omdraaien</button>
+                <button class="button danger" type="button" disabled="@(_plan.Stops.Count == 0)" @onclick="() => EditAsync(_ => RoutePlan.Empty)">Wissen</button>
+            </div>
+        </section>
+        @if (HasRoute && !_busy)
+        {
+            <RouteHeights Track="_heights ?? _plan.Track" Loaded="t => _heights = t" Pointed="p => _marker = p" />
+        }
+        <section class="card stack">
+            <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="Bijvoorbeeld: Rondje plas" /></label>
+            <div class="row"><button class="button" type="button" disabled="@(!HasRoute || _busy)" @onclick="SaveAsync">Bewaren</button></div>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <label class="field">
+                <span>Of begin met een GPX-bestand</span>
+                <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
+            </label>
+        </section>
+    }
+</div>
+
+@code {
+    private const long MaxFileSize = 25 * 1024 * 1024;
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private readonly Stack<RoutePlan> _undo = new();
+    private RoutePlanner _planner = null!;
+    private AppSettings? _settings;
+    private SavedRoute? _route;
+    private RoutePlan _plan = RoutePlan.Empty;
+    private RoutePlan _saved = RoutePlan.Empty;
+    private Track? _heights;
+    private TrackPoint? _marker;
+    private LegKind _leg = LegKind.Paths;
+    private LiveMap? _map;
+    private IReadOnlyList<Place>? _places;
+    private string? _query;
+    private string? _name;
+    private string? _error;
+    private int? _selected;
+    private bool _busy;
+    private bool _loaded;
+
+    private string Title => Id is null ? "Route tekenen" : "Route aanpassen";
+
+    private bool HasRoute => _plan.Stops.Count > 1;
+
+    private bool HasChanges => !ReferenceEquals(_plan, _saved);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Per bezoek een nieuw netwerk: zo blijft het geheugen klein, en de browser bewaart de paden zelf een uur.
+        _planner = new RoutePlanner(new PathNetwork(Maps.GetPathsAsync));
+        _settings = await Data.GetSettingsAsync();
+        if (Id is { } id && await Data.GetRouteAsync(id) is { } route)
+        {
+            (_route, _name) = (route, route.Name);
+            var track = route.HasTrack ? await Data.GetTrackAsync(id) : null;
+            _plan = _saved = route.Drawing is { } drawing ? RoutePlan.Load(drawing) : RoutePlan.FromTrack(track ?? new Track([]));
+            _heights = track is { HasElevation: true } ? track : null;
+        }
+
+        _loaded = true;
+        StateHasChanged();
+        if (_plan.Stops.Count == 0)
+        {
+            _map?.Show(await FindFamiliarPlaceAsync());
+        }
+    }
+
+    /// <summary>Begin in de buurt van de laatste route of loop, dan hoeft de loper meestal niet te zoeken.</summary>
+    private async Task<IReadOnlyCollection<TrackPoint>> FindFamiliarPlaceAsync()
+    {
+        var recent = (await Data.GetActivitiesAsync()).Where(a => a.HasTrack).Select(a => (a.Id, At: a.StartedAt))
+            .Concat((await Data.GetRoutesAsync()).Where(r => r.HasTrack).Select(r => (r.Id, At: r.CreatedAt)))
+            .OrderByDescending(x => x.At)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefault();
+        return recent is { } id && await Data.GetTrackAsync(id) is { } track ? track.Points : [];
+    }
+
+    private async Task EnableMapAsync()
+    {
+        _settings = _settings! with { ShowMapTiles = true };
+        try
+        {
+            await Data.SaveSettingsAsync(_settings);
+        }
+        catch (StorageException e)
+        {
+            // Tekenen kan gewoon; alleen de keuze wordt niet onthouden.
+            _error = e.Message;
+        }
+
+        StateHasChanged();
+        _map?.Show(_plan.Stops.Count == 0 ? await FindFamiliarPlaceAsync() : _plan.Track.Points);
+    }
+
+    private async Task SearchAsync()
+    {
+        (_places, _error) = (null, null);
+        if (string.IsNullOrWhiteSpace(_query))
+        {
+            return;
+        }
+
+        try
+        {
+            _places = await Maps.SearchAsync(_query.Trim());
+        }
+        catch (MapServiceException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private void GoTo(Place place)
+    {
+        _places = null;
+        const double street = 0.004;
+        const double town = 0.02;
+        var around = place.IsExact ? street : town;
+        _map?.Show(
+        [
+            new TrackPoint(place.Position.Latitude - around, place.Position.Longitude - around),
+            new TrackPoint(place.Position.Latitude + around, place.Position.Longitude + around),
+        ]);
+    }
+
+    private Task AddAsync(TrackPoint position)
+    {
+        _selected = null;
+        return EditAsync(plan => plan.Add(position, _leg));
+    }
+
+    private Task RemoveAsync(int index)
+    {
+        _selected = null;
+        return EditAsync(plan => plan.Remove(index));
+    }
+
+    private Task EditAsync(Func<RoutePlan, RoutePlan> edit)
+    {
+        _undo.Push(_plan);
+        return ShowAsync(edit(_plan));
+    }
+
+    private Task UndoAsync() => _undo.TryPop(out var previous) ? ShowAsync(previous) : Task.CompletedTask;
+
+    private async Task ShowAsync(RoutePlan plan)
+    {
+        (_plan, _heights, _marker, _error) = (plan, null, null, null);
+        if (_selected >= plan.Stops.Count)
+        {
+            _selected = null;
+        }
+
+        if (_busy)
+        {
+            // De berekening die al loopt, gaat hierna met de nieuwe route verder.
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            RoutePlan before;
+            do
+            {
+                before = _plan;
+                var completed = await _planner.CompleteAsync(before);
+                if (ReferenceEquals(before, _plan))
+                {
+                    _plan = before = completed;
+                }
+
+                StateHasChanged();
+            }
+            while (!ReferenceEquals(before, _plan));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        if (e.File.Size > MaxFileSize)
+        {
+            _error = "Dit bestand is te groot (maximaal 25 MB).";
+            return;
+        }
+
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxFileSize));
+            var gpx = Gpx.Read(await reader.ReadToEndAsync());
+            _name = string.IsNullOrWhiteSpace(_name) ? gpx.Name ?? Path.GetFileNameWithoutExtension(e.File.Name) : _name;
+            await EditAsync(_ => RoutePlan.FromTrack(gpx.Track));
+            _heights = gpx.Track.HasElevation ? new Track(gpx.Track.Points.Select(p => p with { Time = null })) : null;
+            _map?.Show(_plan.Track.Points);
+        }
+        catch (ImportException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (IOException)
+        {
+            _error = "Dit bestand is niet leesbaar.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var track = _heights ?? _plan.Track;
+        var name = string.IsNullOrWhiteSpace(_name) ? $"Route van {Dutch.Kilometers(track.DistanceMeters, 1)}" : _name.Trim();
+        var route = SavedRouteFactory.Create(name, track) with { Drawing = _plan.Save() };
+        if (_route is not null)
+        {
+            route = route with { Id = _route.Id, CreatedAt = _route.CreatedAt };
+        }
+
+        try
+        {
+            await Data.SaveRouteAsync(route, track);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+            return;
+        }
+
+        _saved = _plan;
+        Navigation.NavigateTo($"routes/{route.Id}");
+    }
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Device.ConfirmAsync("Je route is nog niet bewaard. Toch weggaan?"))
+        {
+            context.PreventNavigation();
+        }
+    }
+
+    private static string Pressed(bool value) => value ? "true" : "false";
+}

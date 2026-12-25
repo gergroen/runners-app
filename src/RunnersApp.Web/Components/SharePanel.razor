@@ -5,6 +5,10 @@
     <h2>Delen</h2>
     <p class="muted small">Je deelt alleen wat hieronder staat. De gegevens zitten in de link zelf en komen niet op een server.</p>
     <p class="notes">@Current.ToText()</p>
+    @if (Note is not null)
+    {
+        <p class="muted small">@Note</p>
+    }
     @if (CardWithRoute?.Route is not null)
     {
         <label class="check">
@@ -29,6 +33,10 @@
 
     [Parameter]
     public ShareCard? CardWithRoute { get; set; }
+
+    /// <summary>Wat de loper moet weten voordat hij dit deelt.</summary>
+    [Parameter]
+    public string? Note { get; set; }
 
     private bool _withRoute;
     private string? _message;

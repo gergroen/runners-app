@@ -11,7 +11,7 @@ namespace RunnersApp.Core.Tracks;
 /// <param name="HeartRate">Hartslag, als het horloge die meestuurt.</param>
 public sealed record GpxDocument(string? Name, Track Track, string? Sport = null, HeartRate? HeartRate = null);
 
-/// <summary>Leest en schrijft GPX, het bestandsformaat dat afstandmeten.nl, RunnerMaps en sporthorloges delen.</summary>
+/// <summary>Leest en schrijft GPX, het bestandsformaat dat sporthorloges en hardloopsites delen.</summary>
 public static class Gpx
 {
     private static readonly XNamespace Namespace = "http://www.topografix.com/GPX/1/1";

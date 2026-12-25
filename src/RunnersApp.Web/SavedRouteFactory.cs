@@ -5,7 +5,7 @@ namespace RunnersApp.Web;
 
 internal static class SavedRouteFactory
 {
-    public static SavedRoute Create(string name, Track track, RouteLink? link) => new()
+    public static SavedRoute Create(string name, Track track) => new()
     {
         Id = Guid.CreateVersion7(),
         Name = name,
@@ -13,6 +13,5 @@ internal static class SavedRouteFactory
         ElevationGainMeters = track.ElevationGainMeters,
         CreatedAt = DateTimeOffset.Now,
         HasTrack = true,
-        Link = link,
     };
 }

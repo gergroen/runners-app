@@ -8,7 +8,7 @@ public readonly record struct MapTile(int Zoom, int X, int Y, double Left, doubl
 /// </summary>
 public sealed class MapView
 {
-    public const int TileSize = 256;
+    public const int TileSize = WebMercator.TileSize;
     private const int MaxZoom = 17;
 
     private readonly double _left;
@@ -92,10 +92,8 @@ public sealed class MapView
 
     private static (double X, double Y) World(TrackPoint point, int zoom)
     {
-        var size = TileSize * Math.Pow(2, zoom);
-        var sin = Math.Clamp(Math.Sin(double.DegreesToRadians(point.Latitude)), -0.9999, 0.9999);
-        return (
-            (point.Longitude + 180) / 360 * size,
-            (0.5 - (Math.Log((1 + sin) / (1 - sin)) / (4 * Math.PI))) * size);
+        var (x, y) = WebMercator.FromPoint(point);
+        var scale = Math.Pow(2, zoom);
+        return (x * scale, y * scale);
     }
 }

@@ -10,7 +10,7 @@ namespace RunnersApp.Core.Storage;
 
 public sealed record AppSettings
 {
-    /// <summary>Kaartachtergrond van PDOK. Staat uit: PDOK ziet anders welk gebied je bekijkt.</summary>
+    /// <summary>Kaart, paden, hoogtes en plaatsen van PDOK. Staat uit: PDOK ziet anders welk gebied je bekijkt.</summary>
     public bool ShowMapTiles { get; init; }
 }
 
@@ -20,13 +20,15 @@ public sealed record AppSettings
 /// <param name="Intervals">Het schema dat meeloopt.</param>
 /// <param name="ScheduleOnly">Alleen het schema met fluitje, zonder GPS en zonder activiteit na afloop.</param>
 /// <param name="ScreenOff">Het fluitje speelt als een doorlopend geluid, zodat het scherm op slot mag.</param>
+/// <param name="RouteId">De route die de loper volgt.</param>
 public sealed record RecordingDraft(
     string Track,
     TimeSpan Active,
     DateTimeOffset SavedAt,
     IntervalState? Intervals = null,
     bool ScheduleOnly = false,
-    bool ScreenOff = false);
+    bool ScreenOff = false,
+    Guid? RouteId = null);
 
 public sealed record Backup
 {
@@ -74,6 +76,11 @@ public sealed record Backup
         foreach (var track in backup.Tracks.Values)
         {
             _ = TrackCodec.Decode(track);
+        }
+
+        foreach (var stop in backup.Routes.SelectMany(r => r.Drawing ?? []))
+        {
+            _ = stop.ToStop();
         }
 
         if (!backup.Plans.All(p => p.IsValid))

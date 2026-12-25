@@ -11,7 +11,8 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 - Kaart, tempo per kilometer, hoogtemeters, hartslag en persoonlijke records (1 km tot en met de marathon)
 - Statistieken per week, maand en jaar
 - Activiteiten, records en statistieken delen als link of afbeelding
-- Routes van afstandmeten.nl en RunnerMaps bewaren voor onderweg, en eigen GPX daarheen brengen
+- Routes tekenen op de kaart, langs paden of in een rechte lijn, met afstand en hoogteprofiel
+- Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
 
 ### Sporthorloges
@@ -39,15 +40,19 @@ Zonder opname kan een schema met alleen blokken op tijd ook met het scherm op sl
 
 Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is rustig aan en drie keer is klaar. Het geluid wordt in C# uitgerekend ([Whistle.cs](src/RunnersApp.Core/Intervals/Whistle.cs)), er is geen geluidsbestand. Zet op een iPhone de stille modus uit, anders hoor je het mogelijk niet.
 
-### Koppeling met afstandmeten.nl en RunnerMaps
+### Routes
 
-Beide sites hebben geen openbare API en staan niet toe dat een andere website hun routes ophaalt. De koppeling loopt daarom via wat ze wel aanbieden: routelinks en GPX. Plak een routelink, de app herkent de site en het nummer, en brengt je naar de juiste pagina om de route als GPX te bewaren. Op Android kun je een bestand of link ook via Delen rechtstreeks naar de geïnstalleerde app sturen.
+Tik op de kaart waar je langs wilt; de app zoekt de kortste weg over straten en paden en telt de afstand. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
+
+Een bewaarde route kun je delen als link, downloaden als GPX voor je horloge, en volgen bij Opnemen: je ziet dan waar je bent, hoe ver het nog is en of je van de route af bent. Dat laatste werkt ook zonder internet, dan zonder kaartachtergrond.
+
+Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het AHN en de plaatsen uit de Locatieserver. Daarom werkt tekenen alleen in Nederland en met internet. Kortste weg ([PathNetwork.cs](src/RunnersApp.Core/Routes/PathNetwork.cs)), kaart ([MapWindow.cs](src/RunnersApp.Core/Tracks/MapWindow.cs)) en hoogtes ([ElevationGrid.cs](src/RunnersApp.Core/Routes/ElevationGrid.cs)) rekent de app zelf uit in C#. De app loopt liever niet langs een drukke weg, maar weet niet of een pad is afgesloten of privé is.
 
 ### Privacy
 
 - Gegevens staan in IndexedDB in de browser. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
-- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish.
-- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer met de eigen site toe. De enige uitzondering is de kaartachtergrond van PDOK, en die staat standaard uit.
+- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen.
+- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site en met PDOK, de open kaartdienst van de overheid. De kaart staat standaard uit. Zet je hem aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen.
 
 ### Beperking
 
@@ -88,4 +93,4 @@ $env:E2E_BROWSER_CHANNEL = 'msedge'; dotnet test --project tests/RunnersApp.E2E.
 - **Trivy** ([trivy.yml](.github/workflows/trivy.yml)) scant elke wijziging en elke week op kwetsbare pakketten, geheimen en onveilige instellingen. [trivy.yaml](trivy.yaml) bepaalt wanneer dat faalt.
 - **Renovate** ([renovate.json](renovate.json)) houdt pakketten, SDK, GitHub Actions en Trivy bij. De [Renovate-app](https://github.com/apps/renovate) moet toegang hebben tot deze repository. Kleine updates voegen zichzelf samen als alles groen is.
 
-Kaartachtergrond: © Kadaster / PDOK, CC BY 4.0.
+Kaart, luchtfoto en paden: © Kadaster / PDOK, CC BY 4.0.
