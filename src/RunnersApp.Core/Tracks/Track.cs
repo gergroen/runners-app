@@ -96,6 +96,10 @@ public sealed class Track
             from.Elevation is { } low && to.Elevation is { } high ? double.Lerp(low, high, part) : null);
     }
 
+    /// <summary>Het stuk tussen twee afstanden langs het spoor.</summary>
+    public IReadOnlyList<TrackPoint> Between(double from, double to) =>
+        [PointAt(from), .. Points.Where((_, i) => _distance[i] > from && _distance[i] < to), PointAt(to)];
+
     /// <summary>Kilometertijden in beweegtijd. Een laatste stukje korter dan 50 meter vervalt.</summary>
     public IReadOnlyList<Split> Splits(double every = 1000)
     {

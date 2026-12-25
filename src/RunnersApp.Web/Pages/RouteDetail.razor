@@ -17,7 +17,31 @@
         </div>
         @if (_track is not null)
         {
-            <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" />
+            @if (_layout is not null)
+            {
+                <LiveMap Label="@($"Kaart van {route.Name} met {_plan!.Name}")" Route="_track" Blocks="_layout.Stretches" />
+            }
+            else
+            {
+                <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" />
+            }
+            @if (_plans.Count > 0)
+            {
+                <label class="field">
+                    <span>Intervalschema op de kaart</span>
+                    <select value="@_plan?.Id" @onchange="ChoosePlan">
+                        <option value="">Geen</option>
+                        @foreach (var plan in _plans)
+                        {
+                            <option value="@plan.Id">@plan.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (_layout is not null)
+            {
+                <IntervalLegend Layout="_layout" Paces="_paces" RouteMeters="_track.DistanceMeters" />
+            }
         }
         else
         {
@@ -26,7 +50,7 @@
         <div class="row">
             @if (_track is not null)
             {
-                <a class="button" href="opnemen?route=@route.Id">Route lopen</a>
+                <a class="button" href="@RunUrl">Route lopen</a>
             }
             <a class="button @(_track is null ? null : "quiet")" href="routes/@route.Id/aanpassen">@(_track is null ? "Route tekenen" : "Aanpassen")</a>
         </div>
@@ -61,18 +85,33 @@ else if (_loaded)
     private bool _loaded;
     private SavedRoute? _route;
     private Track? _track;
+    private IReadOnlyList<IntervalPlan> _plans = [];
+    private IntervalPlan? _plan;
+    private IntervalLayout? _layout;
+    private PaceGuess _paces = PaceGuess.Default;
     private bool _showHeights;
     private string? _error;
+
+    private string RunUrl => $"opnemen?route={Id}{(_plan is null ? "" : $"&schema={_plan.Id}")}";
 
     protected override async Task OnParametersSetAsync()
     {
         var route = await Data.GetRouteAsync(Id);
         _track = route is { HasTrack: true } ? await Data.GetTrackAsync(Id) : null;
+        (_plan, _layout) = (null, null);
+        _plans = await Data.GetPlansAsync();
+        _paces = PaceGuess.From(await Data.GetActivitiesAsync());
         _route = route;
 
         // Hoogtes ophalen mag alleen als de kaart aan staat; wat al bewaard is, kan altijd.
         _showHeights = _track is { HasElevation: true } || (await Data.GetSettingsAsync()).ShowMapTiles;
         _loaded = true;
+    }
+
+    private void ChoosePlan(ChangeEventArgs e)
+    {
+        _plan = Guid.TryParse(e.Value as string, out var id) ? _plans.FirstOrDefault(p => p.Id == id) : null;
+        _layout = _plan is null ? null : IntervalLayout.For(_plan, _track!.DistanceMeters, _paces);
     }
 
     private async Task SaveHeightsAsync(Track track)

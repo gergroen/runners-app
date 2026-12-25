@@ -42,10 +42,10 @@ public static class PdokFiles
         return $$"""{"type":"FeatureCollection","features":[{{string.Join(',', features)}}],"links":[{{link}}]}""";
     }
 
-    public static string Path(string id, (double Row, double Column) from, (double Row, double Column) to, string type = "straat", string use = "gemengd verkeer") =>
+    public static string Path(string id, (double Row, double Column) from, (double Row, double Column) to, string type = "straat", string use = "gemengd verkeer", string surface = "verhard") =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $$$"""{"type":"Feature","properties":{"lokaal_id":"{{{id}}}","typeweg":"{{{type}}}","hoofdverkeersgebruik":"{{{use}}}","status":"in gebruik"},"geometry":{"type":"LineString","coordinates":[[{{{West + (from.Column * Step)}}},{{{South + (from.Row * Step)}}}],[{{{West + (to.Column * Step)}}},{{{South + (to.Row * Step)}}}]]}}""");
+            $$$"""{"type":"Feature","properties":{"lokaal_id":"{{{id}}}","typeweg":"{{{type}}}","hoofdverkeersgebruik":"{{{use}}}","verhardingstype":"{{{surface}}}","status":"in gebruik"},"geometry":{"type":"LineString","coordinates":[[{{{West + (from.Column * Step)}}},{{{South + (from.Row * Step)}}}],[{{{West + (to.Column * Step)}}},{{{South + (to.Row * Step)}}}]]}}""");
 
     public static string Place(string name, double latitude, double longitude) => string.Create(
         CultureInfo.InvariantCulture,

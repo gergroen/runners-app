@@ -1,6 +1,7 @@
 // Gebaseerd op de Blazor PWA-template (https://aka.ms/blazor-offline-considerations).
 // Afwijkingen: adressen volgen de map waarin de app staat, bijwerken op verzoek, en het
-// ontvangen van bestanden via het deelmenu van de telefoon (share_target).
+// ontvangen van bestanden via het deelmenu van de telefoon (share_target). Kaartbeelden komen uit
+// 'offline-map' als ze daar staan; js/offline.js beheert die.
 
 self.importScripts('./service-worker-assets.js');
 self.addEventListener('install', event => event.waitUntil(onInstall()));
@@ -43,6 +44,8 @@ function onFetch(event) {
     event.respondWith(receiveShare(request));
   } else if (request.method === 'GET' && url.href.startsWith(baseUrl)) {
     event.respondWith(fromCache(request, url));
+  } else if (request.method === 'GET' && url.href.startsWith('https://service.pdok.nl/brt/') && request.destination === 'image') {
+    event.respondWith(caches.match(url.href, { cacheName: 'offline-map' }).then(saved => saved ?? fetch(request)).catch(() => Response.error()));
   }
 }
 

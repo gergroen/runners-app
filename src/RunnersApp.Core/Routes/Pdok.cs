@@ -14,6 +14,7 @@ public static class Pdok
 {
     private const string Paths = "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/collections/wegdeel_hartlijn/items";
     private const string Places = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
+    private const string Towns = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
     private const string Heights = "https://service.pdok.nl/rws/ahn/wcs/v1_0";
     private const string Degrees = "http://www.opengis.net/def/crs/EPSG/0/4326";
     private const double MetersPerDegree = 111_195;
@@ -21,8 +22,6 @@ public static class Pdok
     // Hier mag of wil je niet lopen.
     private static readonly HashSet<string> Forbidden =
         ["autosnelweg", "veerverbinding", "startbaan, landingsbaan", "rolbaan, platform", "snelverkeer", "vliegverkeer", "busverkeer"];
-
-    private static readonly HashSet<string> Busy = ["hoofdweg", "regionale weg"];
 
     // Hierbij wil je dichtbij beginnen; bij een woonplaats of gemeente eerst het overzicht.
     private static readonly HashSet<string> ExactTypes = ["adres", "weg", "postcode", "perceel", "hectometerpaal"];
@@ -52,6 +51,11 @@ public static class Pdok
 
     public static string PlacesUrl(string text) =>
         $"{Places}?rows=6&fl=weergavenaam,centroide_ll,type&q={Uri.EscapeDataString(text)}";
+
+    /// <summary>De woonplaats bij een plek.</summary>
+    public static string TownUrl(TrackPoint point) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{Towns}?type=woonplaats&rows=1&fl=weergavenaam,centroide_ll,type&lat={point.Latitude:0.###}&lon={point.Longitude:0.###}");
 
     /// <summary>Hoogtes rond een route, met een meetpunt per 5 meter of minder als het gebied groot is.</summary>
     public static string HeightsUrl(Track track)
@@ -83,16 +87,17 @@ public static class Pdok
                 continue;
             }
 
+            var kind = Kind(type, use, Text(properties, "verhardingstype"));
             var geometry = feature.GetProperty("geometry");
             var coordinates = geometry.GetProperty("coordinates");
             var id = Text(properties, "lokaal_id");
             if (Text(geometry, "type") == "LineString")
             {
-                segments.Add(new PathSegment(id, Busy.Contains(type), Line(coordinates)));
+                segments.Add(new PathSegment(id, kind, Line(coordinates)));
             }
             else
             {
-                segments.AddRange(coordinates.EnumerateArray().Select((line, i) => new PathSegment($"{id}/{i}", Busy.Contains(type), Line(line))));
+                segments.AddRange(coordinates.EnumerateArray().Select((line, i) => new PathSegment($"{id}/{i}", kind, Line(line))));
             }
         }
 
@@ -124,6 +129,15 @@ public static class Pdok
         return (IReadOnlyList<Place>)[.. places.DistinctBy(p => p.Name)];
     });
 
+    private static PathKind Kind(string type, string use, string surface) => (type, use) switch
+    {
+        ("hoofdweg" or "regionale weg", _) => PathKind.MainRoad,
+        (_, "voetgangers") => PathKind.Footpath,
+        (_, "fietsers, bromfietsers" or "ruiters") => PathKind.Cyclepath,
+        ("overig", _) when surface != "verhard" => PathKind.Cyclepath,
+        _ => PathKind.Street,
+    };
+
     private static T Read<T>(ReadOnlyMemory<byte> json, Func<JsonElement, T> read)
     {
         try
@@ -140,6 +154,7 @@ public static class Pdok
     private static string Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
 
+    // Even precies als PathCodec, anders sluiten opgehaalde en bewaarde stukken niet op elkaar aan.
     private static TrackPoint[] Line(JsonElement coordinates) =>
-        [.. coordinates.EnumerateArray().Select(c => new TrackPoint(c[1].GetDouble(), c[0].GetDouble()))];
+        [.. coordinates.EnumerateArray().Select(c => new TrackPoint(Math.Round(c[1].GetDouble(), 6), Math.Round(c[0].GetDouble(), 6)))];
 }

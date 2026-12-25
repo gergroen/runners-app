@@ -11,7 +11,8 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 - Kaart, tempo per kilometer, hoogtemeters, hartslag en persoonlijke records (1 km tot en met de marathon)
 - Statistieken per week, maand en jaar
 - Activiteiten, records en statistieken delen als link of afbeelding
-- Routes tekenen op de kaart, langs paden of in een rechte lijn, met afstand en hoogteprofiel
+- Routes tekenen op de kaart, langs paden of in een rechte lijn, met afstand en hoogteprofiel, ook zonder internet in een omgeving die je hebt bewaard
+- Een intervalschema op je route zien: waar loop je tempo en waar herstel
 - Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
 
@@ -34,6 +35,8 @@ Afstand en tijd berekent de app uit het GPS-spoor, zodat ze kloppen met de kaart
 
 Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een cooling-down. Een blok duurt een vaste tijd of een vaste afstand en kan een doeltempo hebben. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
+Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met het tempo van je laatste loopjes. Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; de lijst onder de kaart noemt ze allemaal.
+
 Je kunt een schema ook lopen zonder op te nemen, bijvoorbeeld op de loopband of de baan: zet "Loop ook opnemen" uit. De app gebruikt dan geen GPS en bewaart niets. Een blok op afstand sluit je dan zelf af met Volgend blok.
 
 Zonder opname kan een schema met alleen blokken op tijd ook met het scherm op slot. De app maakt dan van het hele schema een doorlopend geluid ([WhistleTrack.cs](src/RunnersApp.Core/Intervals/WhistleTrack.cs)), want geluid dat al speelt gaat door als de klokken van een webapp stilstaan. De telefoon ziet dat als muziek: een andere muziekapp stopt waarschijnlijk, en pauzeren kan op het vergrendelscherm.
@@ -42,15 +45,17 @@ Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is r
 
 ### Routes
 
-Tik op de kaart waar je langs wilt; de app zoekt de kortste weg over straten en paden en telt de afstand. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
+Tik op de kaart waar je langs wilt; de app zoekt een weg over paden en straten en telt de afstand. Voetpaden gaan voor, dan fietspaden en onverharde paden, dan straten en pas als laatste doorgaande wegen. Een klein stukje om mag daarvoor, een grote omweg niet. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
 
-Een bewaarde route kun je delen als link, downloaden als GPX voor je horloge, en volgen bij Opnemen: je ziet dan waar je bent, hoe ver het nog is en of je van de route af bent. Dat laatste werkt ook zonder internet, dan zonder kaartachtergrond.
+Een bewaarde route kun je delen als link, downloaden als GPX voor je horloge, en volgen bij Opnemen: je ziet dan waar je bent, hoe ver het nog is en of je van de route af bent. Dat werkt ook zonder internet; de kaartachtergrond is er dan alleen in een bewaarde omgeving.
 
-Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het AHN en de plaatsen uit de Locatieserver. Daarom werkt tekenen alleen in Nederland en met internet. Kortste weg ([PathNetwork.cs](src/RunnersApp.Core/Routes/PathNetwork.cs)), kaart ([MapWindow.cs](src/RunnersApp.Core/Tracks/MapWindow.cs)) en hoogtes ([ElevationGrid.cs](src/RunnersApp.Core/Routes/ElevationGrid.cs)) rekent de app zelf uit in C#. De app loopt liever niet langs een drukke weg, maar weet niet of een pad is afgesloten of privé is.
+Bij Route tekenen bewaar je een omgeving van 10 bij 10 kilometer op je apparaat: de paden en de kaart, samen ongeveer 5 tot 25 MB. Daar teken je daarna ook zonder internet. Plaatsen zoeken, nieuwe hoogteprofielen en de luchtfoto hebben wel internet nodig. Bijwerken en verwijderen kan daar ook, of bij Instellingen. Een omgeving zit niet in de back-up.
+
+Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het AHN en de plaatsen uit de Locatieserver. Daarom werkt tekenen alleen in Nederland. De weg langs de paden ([PathNetwork.cs](src/RunnersApp.Core/Routes/PathNetwork.cs)), kaart ([MapWindow.cs](src/RunnersApp.Core/Tracks/MapWindow.cs)) en hoogtes ([ElevationGrid.cs](src/RunnersApp.Core/Routes/ElevationGrid.cs)) rekent de app zelf uit in C#. Een stoep staat niet apart in de gegevens, dus in een woonwijk loopt een route vaak gewoon over de straat. De app weet ook niet of een pad is afgesloten of privé is.
 
 ### Privacy
 
-- Gegevens staan in IndexedDB in de browser. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
+- Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
 - Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen.
 - Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site en met PDOK, de open kaartdienst van de overheid. De kaart staat standaard uit. Zet je hem aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen.
 

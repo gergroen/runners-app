@@ -10,13 +10,14 @@ namespace RunnersApp.E2E.Tests;
 /// <summary>Routes tekenen en volgen, op het verzonnen stratenplan van <see cref="PdokFiles"/>.</summary>
 public sealed partial class AppTests
 {
-    private const string MapOffline = "net::ERR_INTERNET_DISCONNECTED";
-
     /// <summary>De plaats die de zoekfunctie vindt; ligt op een kruising.</summary>
     private static readonly TrackPoint Found = Crossing(4, 4);
 
     private bool _mapAllowed;
     private bool _mapOffline;
+
+    /// <summary>Na zoveel antwoorden valt de verbinding weg.</summary>
+    private int _mapAnswers = int.MaxValue;
 
     /// <summary>Wat er in beeld hoort te zijn. Zo klopt een tik alleen als de app hetzelfde uitrekent.</summary>
     private MapWindow _window = null!;
@@ -103,7 +104,7 @@ public sealed partial class AppTests
 
         await ClickAsync("Wissen");
         await Expect(Stops).ToHaveCountAsync(0);
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" })).ToBeDisabledAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Bewaren", Exact = true })).ToBeDisabledAsync();
         await ClickAsync("Ongedaan maken");
         await Expect(Stops).ToHaveCountAsync(3);
     }
@@ -267,6 +268,119 @@ public sealed partial class AppTests
         await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).Not.ToBeVisibleAsync();
     }
 
+    [Fact]
+    public async Task Saved_area_can_be_drawn_on_without_connection()
+    {
+        await FakeMapAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        _mapAnswers = 100;
+        await ClickAsync("Deze omgeving bewaren");
+        var saved = _page.GetByRole(AriaRole.List, new() { Name = "Bewaarde omgevingen" });
+        await Expect(saved.GetByText("Nog niet compleet")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Expect(_page.GetByText("Kijk of je internet hebt")).ToBeVisibleAsync();
+
+        // Verder waar het ophield, zonder alles opnieuw op te halen.
+        (_mapAnswers, _mapOffline) = (int.MaxValue, false);
+        var before = _foreignRequests.Count;
+        await ClickAsync("Verder");
+        await Expect(saved.GetByText("Omgeving Proefstraat")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        await Expect(saved.GetByText("Bewaard op")).ToBeVisibleAsync(new() { Timeout = 60_000 });
+        var stored = await _page.EvaluateAsync<int>("caches.open('offline-map').then(cache => cache.keys()).then(keys => keys.length)");
+        Assert.InRange(_foreignRequests.Count - before, 1, stored - 50);
+
+        await WaitForOfflineAsync();
+        _mapOffline = true;
+        await _context.SetOfflineAsync(true);
+        await ReloadAsync();
+        await ClickAsync("Tonen");
+        await Expect(_page.Locator(".livemap .area")).ToHaveCountAsync(1);
+
+        // De omgeving past niet precies in beeld. Wat er buiten valt blijft leeg.
+        await _page.WaitForFunctionAsync("""
+            async () => {
+                const images = [...document.querySelectorAll('.livemap image')];
+                const saved = await Promise.all(images.map(image => caches.match(image.href.baseVal, { cacheName: 'offline-map' })));
+                return images.length > 0 && saved.every(Boolean);
+            }
+            """);
+        await ZoomInAsync(15);
+        await TapAsync(4, 3);
+        await TapAsync(5, 5);
+        await ExpectDrawnAsync(Streets(rows: 1, columns: 2));
+        await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).Not.ToBeVisibleAsync();
+
+        // Verder ingezoomd zijn er geen tegels bewaard; dan komen de bewaarde vergroot in beeld.
+        await ZoomInAsync(17);
+        await Expect(_page.Locator(".livemap image[href*='EPSG:3857/17/']")).ToHaveCountAsync(0);
+        var tile = await _page.Locator(".livemap image[href*='EPSG:3857/15/']").First.GetAttributeAsync("href");
+        Assert.True(await _page.EvaluateAsync<bool>("async url => { const image = new Image(); image.src = url; await image.decode(); return image.naturalWidth > 0; }", tile));
+        await _page.GetByLabel("Naam").FillAsync("Zonder internet");
+        await ClickAsync("Bewaren");
+        await Expect(Heading("Zonder internet")).ToBeVisibleAsync();
+
+        await ClickLinkAsync("Instellingen en back-up");
+        _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await ClickAsync("Verwijderen");
+        await Expect(saved).Not.ToBeVisibleAsync();
+        Assert.Equal(0, await _page.EvaluateAsync<int>("caches.open('offline-map').then(cache => cache.keys()).then(keys => keys.length)"));
+        await _context.SetOfflineAsync(false);
+    }
+
+    [Fact]
+    public async Task Interval_schedule_is_shown_on_the_route()
+    {
+        await FakeMapAsync();
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByLabel("Naam").FillAsync("Honderdjes");
+        await _page.GetByLabel("Warming-up").FillAsync("");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("2");
+        foreach (var (block, meters) in new[] { ("Blok 1", "100"), ("Blok 2", "50") })
+        {
+            var group = _page.GetByRole(AriaRole.Group, new() { Name = block });
+            await group.GetByLabel("Gemeten in").SelectOptionAsync("meters");
+            await group.GetByLabel("Lengte").FillAsync(meters);
+        }
+
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByText("2 × (tempo 100 m, herstel 50 m)")).ToBeVisibleAsync();
+        await OpenAsync("routes/nieuw");
+        await OpenMapAsync();
+        await TapAsync(3, 3);
+        await TapAsync(5, 3);
+        await ExpectDrawnAsync(Streets(rows: 2, columns: 0));
+        await _page.GetByLabel("Naam").FillAsync("Rechtdoor");
+        await ClickAsync("Bewaren");
+
+        await _page.GetByLabel("Intervalschema op de kaart").SelectOptionAsync("Honderdjes");
+        await Expect(_page.GetByRole(AriaRole.Application, new() { Name = "Kaart van Rechtdoor met Honderdjes" })).ToBeVisibleAsync();
+        await ExpectBlocksAsync(fast: 2, easy: 2);
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Kleuren op de kaart" })).ToHaveTextAsync(new Regex(@"^\s*Tempo\s*Herstel\s*Zonder schema\s*$"));
+        await Expect(_page.GetByText("Het schema is klaar na ongeveer 0,3 km.")).ToBeVisibleAsync();
+        await Expect(_page.Locator(".block-list li").Nth(2)).ToHaveTextAsync("Tempo 100 m: van 0,15 tot 0,25 km");
+
+        // Schema en route gaan samen mee naar het lopen, en de blokken schuiven mee met de loper.
+        await MoveToAsync(3, 3);
+        await ClickLinkAsync("Route lopen");
+        await ExpectBlocksAsync(fast: 2, easy: 2);
+        await ClickAsync("Start");
+        await Expect(Block("Tempo")).ToBeVisibleAsync();
+        for (var i = 1; i <= 4; i++)
+        {
+            await Task.Delay(1_100, TestContext.Current.CancellationToken);
+            await MoveToAsync(3 + (i * 0.045), 3);
+        }
+
+        await Expect(_page.Locator(".block-list li").First).ToHaveTextAsync(new Regex(@"^Tempo 100 m: van 0,0[34] tot 0,(09|10) km$"));
+        await ExpectBlocksAsync(fast: 2, easy: 2);
+        await ClickAsync("Pauze");
+        _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await ClickAsync("Weggooien");
+        await _page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).SelectOptionAsync("Geen");
+        await ExpectBlocksAsync(fast: 0, easy: 0);
+    }
+
     private static TrackPoint Crossing(double row, double column) =>
         new(PdokFiles.South + (row * PdokFiles.Step), PdokFiles.West + (column * PdokFiles.Step));
 
@@ -285,7 +399,9 @@ public sealed partial class AppTests
     private bool IsAllowedMapRequest(string url) =>
         _mapAllowed && (url.StartsWith("https://api.pdok.nl/", StringComparison.Ordinal) || url.StartsWith("https://service.pdok.nl/", StringComparison.Ordinal));
 
-    private bool IsExpectedMapError(string message) => _mapOffline && message.Contains(MapOffline, StringComparison.Ordinal);
+    private bool IsExpectedMapError(IConsoleMessage message) =>
+        _mapOffline && (message.Text.Contains("net::ERR_INTERNET_DISCONNECTED", StringComparison.Ordinal)
+            || (message.Text.Contains("net::ERR_FAILED", StringComparison.Ordinal) && IsAllowedMapRequest(message.Location)));
 
     /// <summary>Geeft zelf antwoord op alles wat de app aan PDOK vraagt.</summary>
     private async Task FakeMapAsync()
@@ -295,6 +411,7 @@ public sealed partial class AppTests
         var heights = PdokFiles.Heights(80, 80, 4.280, 52.030, 0.0005, (column, row) => (column / 4f) + (row / 8f));
         await _context.RouteAsync(new Regex(@"^https://[a-z]+\.pdok\.nl/"), route =>
         {
+            _mapOffline |= Interlocked.Decrement(ref _mapAnswers) < 0;
             var url = route.Request.Url;
             var (body, type) = url switch
             {
@@ -375,6 +492,24 @@ public sealed partial class AppTests
     {
         var place = Crossing(row, column);
         return _context.SetGeolocationAsync(new() { Latitude = (float)place.Latitude, Longitude = (float)place.Longitude, Accuracy = 5 });
+    }
+
+    private async Task ExpectBlocksAsync(int fast, int easy)
+    {
+        await Expect(_page.Locator(".livemap path.fast")).ToHaveCountAsync(fast);
+        await Expect(_page.Locator(".livemap path.easy")).ToHaveCountAsync(easy);
+    }
+
+    /// <summary>Zoomt in op het midden, en legt vast wat er dan in beeld is.</summary>
+    private async Task ZoomInAsync(int zoom)
+    {
+        var box = await ScrollToMapAsync();
+        for (var tiles = _page.Locator($".livemap [data-zoom='{zoom}']"); await tiles.CountAsync() == 0;)
+        {
+            await ClickAsync("Inzoomen");
+        }
+
+        _window = MapWindow.Around(Found, zoom, box.Width, box.Height);
     }
 
     private Task ExpectDrawnAsync(double meters) =>

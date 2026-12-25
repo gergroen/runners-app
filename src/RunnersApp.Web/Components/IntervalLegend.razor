@@ -1,0 +1,55 @@
+@* Uitleg bij een intervalschema op de kaart. De lijst eronder zegt hetzelfde in tekst. *@
+<div class="stack">
+    <ul class="legend" aria-label="Kleuren op de kaart">
+        @foreach (var kinds in Layout.Stretches.Select(s => s.Step.Block.Kind).Distinct().Order().GroupBy(Css))
+        {
+            <li><svg viewBox="0 0 28 12" aria-hidden="true"><path class="block @kinds.Key" d="M4 6h20" /></svg>@string.Join(" en ", kinds.Select((k, i) => i == 0 ? k.Name() : k.Name().ToLowerInvariant()))</li>
+        }
+        @if (Layout.EndMeters < RouteMeters - MinRestMeters)
+        {
+            <li><svg viewBox="0 0 28 12" aria-hidden="true"><path class="rest" d="M4 6h20" /></svg>Zonder schema</li>
+        }
+    </ul>
+    <p>@Summary</p>
+    @if (Layout.Stretches.Any(s => s.Step.Block is { Duration: not null, Pace: null }))
+    {
+        <p class="muted small">Blokken op tijd zonder doeltempo zijn een schatting: @Dutch.Pace(Paces.Easy) rustig en @Dutch.Pace(Paces.Fast) in tempo@(Paces == PaceGuess.Default ? "" : ", naar je laatste loopjes").</p>
+    }
+    <details>
+        <summary>Alle blokken</summary>
+        <ol class="block-list">
+            @foreach (var stretch in Layout.Stretches)
+            {
+                <li>@stretch.Step.Block.Kind.Name() @stretch.Step.Block.Length: van @Dutch.KilometerValue(stretch.From) tot @Dutch.Kilometers(stretch.To)</li>
+            }
+        </ol>
+    </details>
+</div>
+
+@code {
+    private const double MinRestMeters = 50;
+
+    [Parameter, EditorRequired] public IntervalLayout Layout { get; set; } = null!;
+
+    [Parameter, EditorRequired] public PaceGuess Paces { get; set; } = null!;
+
+    [Parameter, EditorRequired] public double RouteMeters { get; set; }
+
+    private string Summary => (Layout.EndMeters - RouteMeters) switch
+    {
+        > MinRestMeters => $"Het schema is ongeveer {Kilometers(Layout.EndMeters)} en de route {Kilometers(RouteMeters)}. Je bent dus rond voordat het schema klaar is.",
+        < -MinRestMeters => $"Het schema is klaar na ongeveer {Kilometers(Layout.EndMeters)}. Daarna is de route nog {Kilometers(RouteMeters - Layout.EndMeters)}.",
+        _ => "Het schema is even lang als de route.",
+    };
+
+    // Een schatting: afronden, niet afkappen zoals bij een gemeten afstand.
+    private static string Kilometers(double meters) => $"{Dutch.Number(meters / 1000, 1)} km";
+
+    /// <summary>De klasse in app.css die een soort blok zijn kleur en dikte geeft.</summary>
+    public static string Css(BlockKind kind) => kind switch
+    {
+        BlockKind.Fast => "fast",
+        BlockKind.Recovery => "easy",
+        _ => "edge",
+    };
+}

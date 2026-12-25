@@ -1,6 +1,7 @@
 @page "/instellingen"
 @inject RunnersData Data
 @inject Device Device
+@inject OfflineMaps Offline
 
 <PageTitle>Instellingen – Runners App</PageTitle>
 
@@ -28,9 +29,13 @@
         <h2>Kaart</h2>
         <label class="check">
             <input type="checkbox" checked="@_settings.ShowMapTiles" @onchange="SetTilesAsync" />
-            <span>Kaart gebruiken<br /><span class="muted small">Nodig om routes te tekenen. Haalt de kaart, paden, hoogtes en plaatsen op bij PDOK (Kadaster), alleen in Nederland en met internet. PDOK kan dan zien welk gebied je bekijkt en wat je zoekt. Zonder kaart zie je van een loop of route alleen de lijn.</span></span>
+            <span>Kaart gebruiken<br /><span class="muted small">Nodig om routes te tekenen. Haalt de kaart, paden, hoogtes en plaatsen op bij PDOK (Kadaster), alleen in Nederland. PDOK kan dan zien welk gebied je bekijkt en wat je zoekt. Zonder kaart zie je van een loop of route alleen de lijn.</span></span>
         </label>
     </section>
+    @if (_settings.ShowMapTiles || Offline.Areas.Count > 0)
+    {
+        <OfflineAreas />
+    }
     <section class="card stack">
         <h2>Installeren</h2>
         <p>Zet de app op je beginscherm, dan opent hij ook zonder internet als gewone app. iPhone: tik in Safari op Deel en dan op Zet op beginscherm. Android: open het menu van Chrome en kies App installeren.</p>
@@ -38,7 +43,7 @@
     </section>
     <section class="card stack">
         <h2>Alles wissen</h2>
-        <p>Verwijdert alle activiteiten, routes, schema's en instellingen van dit apparaat.</p>
+        <p>Verwijdert alle activiteiten, routes, schema's, bewaarde omgevingen en instellingen van dit apparaat.</p>
         <div class="row"><button class="button danger" type="button" @onclick="ClearAsync">Alles wissen</button></div>
     </section>
 </div>
@@ -54,6 +59,7 @@
     protected override async Task OnInitializedAsync()
     {
         _settings = await Data.GetSettingsAsync();
+        await Offline.LoadAsync();
         _persistent = await Data.PersistAsync();
     }
 
@@ -84,10 +90,11 @@
 
     private async Task ClearAsync()
     {
-        if (await Device.ConfirmAsync("Alle activiteiten, routes, schema's en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
+        if (await Device.ConfirmAsync("Alle activiteiten, routes, schema's, bewaarde omgevingen en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
         {
             await RunAsync(async () =>
             {
+                await Offline.ClearAsync();
                 await Data.ClearAsync();
                 _settings = new AppSettings();
                 return "Alles is gewist.";

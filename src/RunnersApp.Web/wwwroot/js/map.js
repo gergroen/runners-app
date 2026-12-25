@@ -150,6 +150,8 @@ export function attach(svg, listener) {
   // Lang indrukken opent anders het menu van de browser.
   svg.addEventListener('contextmenu', event => event.preventDefault(), { signal });
 
+  window.addEventListener('online', () => call('OnOnline'), { signal });
+
   const observer = new ResizeObserver(([{ contentRect }]) => call('OnResized', contentRect.width, contentRect.height));
   observer.observe(svg);
 

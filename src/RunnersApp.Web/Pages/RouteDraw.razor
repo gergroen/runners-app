@@ -1,8 +1,10 @@
 @page "/routes/nieuw"
 @page "/routes/{Id:guid}/aanpassen"
+@implements IDisposable
 @inject RunnersData Data
 @inject Device Device
 @inject PdokClient Maps
+@inject OfflineMaps Offline
 @inject NavigationManager Navigation
 
 <PageTitle>@Title – Runners App</PageTitle>
@@ -42,7 +44,7 @@
                     }
                 </ul>
             }
-            <LiveMap @ref="_map" Label="Kaart om op te tekenen" Route="_plan.Track" Stops="_plan.Stops" Selected="_selected" Marker="_marker"
+            <LiveMap @ref="_map" Label="Kaart om op te tekenen" Route="_plan.Track" Stops="_plan.Stops" Selected="_selected" Marker="_marker" Areas="Offline.Areas"
                      Tapped="AddAsync" StopTapped="i => _selected = _selected == i ? null : i"
                      StopMoved="m => EditAsync(plan => plan.Move(m.Index, m.Position))">
                 <ChildContent><strong role="status">@Dutch.Kilometers(_plan.Track.DistanceMeters)</strong>@(_busy ? " …" : "")</ChildContent>
@@ -91,7 +93,7 @@
             @if (_plan.Stops.Any(s => s.Problem == LegProblem.Unavailable))
             {
                 <div class="message error stack" role="alert">
-                    <p>De paden zijn nu niet op te halen. Een stuk van je route is daarom een rechte lijn.</p>
+                    <p>De paden zijn nu niet op te halen. Een stuk van je route is daarom een rechte lijn. Zonder internet volgt de app alleen paden in een omgeving die je hebt bewaard.</p>
                     <div class="row"><button class="button quiet" type="button" @onclick="() => EditAsync(plan => plan.Retry())">Opnieuw proberen</button></div>
                 </div>
             }
@@ -122,6 +124,7 @@
                 <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
             </label>
         </section>
+        <OfflineAreas Center="() => _map?.Center" Shown="a => _map?.Show([a.SouthWest, a.NorthEast])" />
     }
 </div>
 
@@ -155,8 +158,11 @@
 
     private bool HasChanges => !ReferenceEquals(_plan, _saved);
 
+    public void Dispose() => Offline.Changed -= Refresh;
+
     protected override async Task OnInitializedAsync()
     {
+        Offline.Changed += Refresh;
         // Per bezoek een nieuw netwerk: zo blijft het geheugen klein, en de browser bewaart de paden zelf een uur.
         _planner = new RoutePlanner(new PathNetwork(Maps.GetPathsAsync));
         _settings = await Data.GetSettingsAsync();
@@ -351,6 +357,8 @@
             context.PreventNavigation();
         }
     }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
 
     private static string Pressed(bool value) => value ? "true" : "false";
 }

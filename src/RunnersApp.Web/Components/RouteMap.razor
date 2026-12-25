@@ -6,9 +6,9 @@
         <svg class="map" viewBox="0 0 @N(_view.Width) @N(_view.Height)" role="img" aria-label="@Label">
             @if (_tiles)
             {
-                foreach (var tile in _view.Tiles())
+                foreach (var tile in _view.Tiles().Where(t => !_missing.Contains(t)))
                 {
-                    <image @key="tile" href="@TileUrl(tile)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" />
+                    <image @key="tile" href="@Pdok.MapUrl(tile, aerial: false)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" @onerror="() => _missing.Add(tile)" />
                 }
             }
             <path class="casing" d="@_path" />
@@ -35,6 +35,9 @@
     private string _path = "";
     private bool _tiles;
 
+    // Zonder internet: leeg laten, anders tekent de browser een teken voor een kapot plaatje.
+    private readonly HashSet<MapTile> _missing = [];
+
     protected override async Task OnParametersSetAsync()
     {
         if (ReferenceEquals(_shown, Track))
@@ -43,14 +46,11 @@
         }
 
         _shown = Track;
+        _missing.Clear();
         _view = MapView.Fit(Track, 640, 400);
         _path = ShareImage.Path(_view);
         _tiles = _view.InNetherlands && (await Data.GetSettingsAsync()).ShowMapTiles;
     }
-
-    private static string TileUrl(MapTile tile) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{tile.Zoom}/{tile.X}/{tile.Y}.png");
 
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

@@ -72,9 +72,13 @@
             {
                 <p class="message error"><span role="alert">Je bent van de route af.</span> Afstand tot de route: @Dutch.Meters(route.Follower.OffsetMeters!.Value).</p>
             }
-            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position">
+            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position" Blocks="LayOut(route.Follower)?.Stretches">
                 @route.Name: nog <strong>@Dutch.Kilometers(route.Follower.LeftMeters)</strong>
             </LiveMap>
+            @if (_layout is { Layout: { } layout })
+            {
+                <IntervalLegend Layout="layout" Paces="_paces" RouteMeters="route.Follower.Route.DistanceMeters" />
+            }
         </section>
     }
     @if (!Session.IsActive && _routes is { Count: > 0 } && !WithoutGps)
@@ -183,6 +187,8 @@
     private bool _silent;
     private IReadOnlyList<SavedRoute>? _routes;
     private FollowedRoute? _route;
+    private PaceGuess _paces = PaceGuess.Default;
+    private ShownLayout? _layout;
 
     // Niet onthouden: wie dat vergeet, zou een volgende loop ongemerkt niet opnemen.
     private bool _record = true;
@@ -206,6 +212,7 @@
         _type = Session.Intervals is null ? ActivityType.Easy : ActivityType.Interval;
         _plans = await Data.GetPlansAsync();
         await SelectPlanAsync(PlanId);
+        _paces = PaceGuess.From(await Data.GetActivitiesAsync());
         _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
         _route = RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
     }
@@ -227,6 +234,27 @@
             await Device.DisableSoundAsync();
             await Session.PrepareScreenOffAsync(null);
         }
+    }
+
+    /// <summary>Waar op de route de blokken vallen die nog komen. Schuift mee met de loper, maar niet bij elke seconde.</summary>
+    private IntervalLayout? LayOut(RouteFollower follower)
+    {
+        const double step = 10;
+        var progress = Session.IsActive ? Session.Intervals : _plan is null ? null : new IntervalProgress(_plan);
+        if (progress?.Current is null)
+        {
+            _layout = null;
+            return null;
+        }
+
+        var (index, place) = (progress.State.Index, (int)(follower.AlongMeters / step));
+        if (_layout is null || _layout.Plan != progress.Plan || _layout.Follower != follower || _layout.Index != index || _layout.Place != place)
+        {
+            var layout = IntervalLayout.For(progress, Session.ActiveTime, Distance, follower.AlongMeters, follower.Route.DistanceMeters, _paces);
+            _layout = new ShownLayout(progress.Plan, follower, index, place, layout);
+        }
+
+        return _layout.Layout;
     }
 
     private async Task ChooseRouteAsync(ChangeEventArgs e) =>
@@ -303,4 +331,6 @@
             _error = e.Message;
         }
     }
+
+    private sealed record ShownLayout(IntervalPlan Plan, RouteFollower Follower, int Index, int Place, IntervalLayout Layout);
 }

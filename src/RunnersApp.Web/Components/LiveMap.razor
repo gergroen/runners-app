@@ -6,24 +6,44 @@
 
 <figure class="stack">
     <div class="livemap">
-        <svg @ref="_svg" class="map @(Tapped.HasDelegate ? "drawing" : null)" tabindex="0" role="application" aria-label="@Label">
+        <svg @ref="_svg" class="map @(Tapped.HasDelegate ? "drawing" : null) @(Blocks is null ? null : "blocks")" tabindex="0" role="application" aria-label="@Label">
             @if (_window is { } window)
             {
-                <g class="moving">
+                <g class="moving" data-zoom="@N(window.Zoom)">
                     @if (_tiles)
                     {
-                        var (size, tiles) = window.Tiles(TileMargin);
-                        foreach (var tile in tiles.Where(Pdok.Covers))
+                        var (size, tiles) = window.Tiles(TileMargin, _sharpTiles || _aerial ? (int)MapWindow.MaxZoom : OfflineArea.MaxZoom);
+                        foreach (var tile in tiles.Where(t => Pdok.Covers(t) && !_missing.Contains(Pdok.MapUrl(t, _aerial))))
                         {
                             // Iets te groot, anders zie je bij half zoomen naden tussen de tegels.
-                            <image @key="(tile.Zoom, tile.X, tile.Y, _aerial)" href="@Pdok.MapUrl(tile, _aerial)" x="@N(tile.Left)" y="@N(tile.Top)" width="@N(size + 0.5)" height="@N(size + 0.5)" />
+                            <image @key="(tile.Zoom, tile.X, tile.Y, _aerial)" href="@Pdok.MapUrl(tile, _aerial)" x="@N(tile.Left)" y="@N(tile.Top)" width="@N(size + 0.5)" height="@N(size + 0.5)" @onerror="() => OnTileMissing(tile)" />
                         }
+                    }
+                    @foreach (var area in Areas ?? [])
+                    {
+                        var (left, bottom) = window.Project(area.SouthWest);
+                        var (right, top) = window.Project(area.NorthEast);
+                        <rect @key="area.Id" class="area" x="@N(left)" y="@N(top)" width="@N(right - left)" height="@N(bottom - top)" />
                     }
                     @if (Route is { Points.Count: > 1 } route)
                     {
                         var path = PathFor(ref _routePath, route.Points);
                         <path class="casing" d="@path" />
-                        <path class="line" d="@path" />
+                        <path class="@(Blocks is null ? "line" : "rest")" d="@path" />
+
+                        // Achterstevoren: komt de route twee keer langs dezelfde plek, dan ligt het eerstvolgende blok boven.
+                        foreach (var (block, line) in BlockPaths(route).Reverse())
+                        {
+                            <g @key="block" class="block">
+                                <path class="casing" d="@line" />
+                                <path class="block @IntervalLegend.Css(block.Step.Block.Kind)" d="@line" />
+                            </g>
+                        }
+                        @if (Stops is null)
+                        {
+                            var (x, y) = window.Project(route.Points[0]);
+                            <circle class="start" cx="@N(x)" cy="@N(y)" r="5" />
+                        }
                     }
                     @if (Trail is { Count: > 1 })
                     {
@@ -104,6 +124,10 @@
     [Parameter]
     public IReadOnlyList<TrackPoint>? Trail { get; set; }
 
+    /// <summary>De blokken van een intervalschema, om op de route te kleuren.</summary>
+    [Parameter]
+    public IReadOnlyList<IntervalStretch>? Blocks { get; set; }
+
     [Parameter]
     public TrackPoint? Position { get; set; }
 
@@ -116,6 +140,10 @@
 
     [Parameter]
     public int? Selected { get; set; }
+
+    /// <summary>Omgevingen die op het apparaat staan, om te omlijnen.</summary>
+    [Parameter]
+    public IReadOnlyList<OfflineArea>? Areas { get; set; }
 
     [Parameter]
     public EventCallback<TrackPoint> Tapped { get; set; }
@@ -143,10 +171,16 @@
     private bool _following = true;
     private bool _tiles;
     private bool _aerial;
+    private bool _sharpTiles = true;
+    private readonly HashSet<string> _missing = [];
     private bool _settle;
     private string? _problem;
     private CachedPath? _routePath;
     private CachedPath? _trailPath;
+    private CachedBlocks? _blockPaths;
+
+    /// <summary>Het midden van het beeld, of <c>null</c> als er meer dan een streek op staat.</summary>
+    public TrackPoint? Center => _window is { Zoom: >= 10 } window ? window.Unproject(window.Width / 2, window.Height / 2) : null;
 
     /// <summary>Brengt deze punten in beeld.</summary>
     public void Show(IReadOnlyCollection<TrackPoint> points)
@@ -240,6 +274,24 @@
         }
     }
 
+    [JSInvokable]
+    public void OnOnline()
+    {
+        _sharpTiles = true;
+        _missing.Clear();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Zonder internet zijn alleen de bewaarde tegels er; ingezoomd zijn dat uitvergrote. Wat er niet is
+    /// blijft leeg, anders tekent de browser op die plek een teken voor een kapot plaatje.
+    /// </summary>
+    private void OnTileMissing(MapTile tile)
+    {
+        _missing.Add(Pdok.MapUrl(tile, _aerial));
+        _sharpTiles = false;
+    }
+
     private void Change(Func<MapWindow, MapWindow> change)
     {
         _settle = true;
@@ -296,7 +348,19 @@
         return cache.Path;
     }
 
+    private IReadOnlyList<(IntervalStretch Block, string Path)> BlockPaths(Track route)
+    {
+        if (_blockPaths is null || _blockPaths.Blocks != Blocks || _blockPaths.Window != _window)
+        {
+            _blockPaths = new CachedBlocks(Blocks, _window!, [.. (Blocks ?? []).Select(b => (b, _window!.Path(route.Between(b.From, b.To))))]);
+        }
+
+        return _blockPaths.Paths;
+    }
+
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     private sealed record CachedPath(IReadOnlyList<TrackPoint> Points, int Count, MapWindow Window, string Path);
+
+    private sealed record CachedBlocks(IReadOnlyList<IntervalStretch>? Blocks, MapWindow Window, IReadOnlyList<(IntervalStretch Block, string Path)> Paths);
 }

@@ -83,10 +83,11 @@ public sealed record MapWindow(double CenterX, double CenterY, double Zoom, doub
     }
 
     /// <param name="margin">Zoveel pixels buiten beeld ook meenemen, zodat verschuiven niet meteen een leeg vlak toont.</param>
+    /// <param name="maxZoom">Scherpere tegels zijn er niet; deze worden dan vergroot.</param>
     /// <returns>De tegels en de maat waarop ze getekend worden.</returns>
-    public (double Size, IReadOnlyList<MapTile> Tiles) Tiles(double margin = 0)
+    public (double Size, IReadOnlyList<MapTile> Tiles) Tiles(double margin = 0, int maxZoom = (int)MaxZoom)
     {
-        var zoom = (int)Math.Round(Zoom);
+        var zoom = Math.Min((int)Math.Round(Zoom), maxZoom);
         var size = WebMercator.TileSize * Math.Pow(2, Zoom - zoom);
         var (left, top) = ((CenterX * Scale) - (Width / 2), (CenterY * Scale) - (Height / 2));
         var count = 1 << zoom;

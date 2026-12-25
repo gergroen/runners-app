@@ -102,6 +102,7 @@ public sealed record Backup
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(RecordingDraft))]
 [JsonSerializable(typeof(IntervalPlan[]))]
+[JsonSerializable(typeof(OfflineArea[]))]
 [JsonSerializable(typeof(Backup))]
 [JsonSerializable(typeof(ShareCard))]
 public sealed partial class RunnersJsonContext : JsonSerializerContext;

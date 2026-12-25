@@ -18,6 +18,7 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     // Bij de instellingen en niet in een eigen tabel: een nieuwere databaseversie zou een opname in een
     // tabblad met de vorige app-versie afbreken.
     private const string PlansKey = "plans";
+    private const string OfflineKey = "offline";
 
     private static readonly RunnersJsonContext Json = RunnersJsonContext.Default;
 
@@ -69,6 +70,13 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
 
     public async Task DeletePlanAsync(Guid id) =>
         await store.WriteAsync(PutPlans([.. (await GetPlansAsync()).Where(p => p.Id != id)]));
+
+    /// <summary>De bewaarde omgevingen. Niet in de back-up: de kaart zelf past daar niet in, en is zo weer opgehaald.</summary>
+    public async Task<IReadOnlyList<OfflineArea>> GetOfflineAreasAsync() =>
+        await store.GetAsync(Settings, OfflineKey, Json.OfflineAreaArray) ?? [];
+
+    public Task SaveOfflineAreasAsync(IReadOnlyList<OfflineArea> areas) =>
+        store.WriteAsync(StoreChange.Put(Settings, OfflineKey, areas.ToArray(), Json.OfflineAreaArray));
 
     public Task<RecordingDraft?> GetDraftAsync() => store.GetAsync(Settings, DraftKey, Json.RecordingDraft);
 

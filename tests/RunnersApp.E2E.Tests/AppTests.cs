@@ -42,7 +42,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         _page.Console += (_, message) =>
         {
             // Een 404-status op een rechtstreeks adres hoort bij GitHub Pages.
-            if (message.Type == "error" && !message.Text.Contains("404", StringComparison.Ordinal) && !IsExpectedMapError(message.Text))
+            if (message.Type == "error" && !message.Text.Contains("404", StringComparison.Ordinal) && !IsExpectedMapError(message))
             {
                 AddProblem(message.Text);
             }

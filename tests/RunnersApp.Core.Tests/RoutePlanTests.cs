@@ -165,6 +165,50 @@ public class RoutePlanTests
         Assert.Null(await network.SnapAsync(At(1, 7)));
     }
 
+    [Theory]
+    [InlineData("voetpad", "fietspad")]
+    [InlineData("voetpad", "straat")]
+    [InlineData("fietspad", "straat")]
+    [InlineData("bospad", "straat")]
+    [InlineData("straat", "regionale weg")]
+    public async Task Nicer_path_wins_from_a_slightly_shorter_one(string nicer, string other)
+    {
+        // De omweg over het prettige pad is ongeveer 10 procent langer.
+        Assert.True(await TakesDetourAsync(nicer, other, 0.42));
+        Assert.False(await TakesDetourAsync(other, nicer, 0.42));
+    }
+
+    [Fact]
+    public async Task Preference_is_no_reason_for_a_long_way_round()
+    {
+        Assert.False(await TakesDetourAsync("voetpad", "fietspad", 1));
+        Assert.False(await TakesDetourAsync("voetpad", "straat", 1.7));
+    }
+
+    [Fact]
+    public async Task Stored_paths_give_the_same_route_and_the_edge_of_the_area_is_no_obstacle()
+    {
+        var stored = new Dictionary<PathTile, string>();
+        var online = await new RoutePlanner(new PathNetwork(async tile =>
+        {
+            var segments = await LoadAsync(tile);
+            stored[tile] = PathCodec.Encode(segments);
+            return segments;
+        })).CompleteAsync(Draw((1, 1), (3, 4)));
+
+        var offline = new RoutePlanner(new PathNetwork(tile => stored.TryGetValue(tile, out var text)
+            ? Task.FromResult(PathCodec.Decode(text)!)
+            : throw new MapServiceException("Geen internet.")));
+        var plan = await offline.CompleteAsync(Draw((1, 1), (3, 4)));
+
+        Assert.All(plan.Stops, s => Assert.Equal(LegProblem.None, s.Problem));
+        Assert.Equal(online.Track.Points, plan.Track.Points);
+
+        // Ver buiten wat bewaard is, ligt het aan de verbinding en niet aan de paden.
+        plan = await offline.CompleteAsync(plan.Add(At(60, 60), LegKind.Paths));
+        Assert.Equal(LegProblem.Unavailable, plan.Stops[2].Problem);
+    }
+
     [Fact]
     public async Task Saved_drawing_can_be_edited_later()
     {
@@ -222,6 +266,22 @@ public class RoutePlanTests
     private static double Row(TrackPoint point) => (point.Latitude - PdokFiles.South) / PdokFiles.Step;
 
     private static double Column(TrackPoint point) => (point.Longitude - PdokFiles.West) / PdokFiles.Step;
+
+    /// <summary>Loopt de route over het pad met een bocht, of recht over het andere?</summary>
+    private static async Task<bool> TakesDetourAsync(string detour, string straight, double bend)
+    {
+        var network = Network(Named("recht", (2, 2), (2, 4), straight), Named("om1", (2, 2), (2 + bend, 3), detour), Named("om2", (2 + bend, 3), (2, 4), detour));
+        var line = await FindAsync(network, At(2, 2), At(2, 4));
+        return line!.Any(p => Row(p) > 2.1);
+    }
+
+    private static string Named(string id, (double Row, double Column) from, (double Row, double Column) to, string kind) => kind switch
+    {
+        "voetpad" => PdokFiles.Path(id, from, to, "overig", "voetgangers", "onbekend"),
+        "fietspad" => PdokFiles.Path(id, from, to, "overig", "fietsers, bromfietsers"),
+        "bospad" => PdokFiles.Path(id, from, to, "overig", surface: "onverhard"),
+        _ => PdokFiles.Path(id, from, to, kind),
+    };
 
     private static RoutePlan Draw(params (double Row, double Column)[] points) =>
         points.Aggregate(RoutePlan.Empty, (plan, p) => plan.Add(At(p.Row, p.Column), LegKind.Paths));

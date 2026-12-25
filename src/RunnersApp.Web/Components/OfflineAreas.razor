@@ -1,0 +1,98 @@
+@* Omgevingen die op het apparaat staan, om zonder internet te kunnen tekenen. *@
+@implements IDisposable
+@inject OfflineMaps Offline
+@inject Device Device
+
+<section class="card stack">
+    <h2>Offline tekenen</h2>
+    @if (Center is null)
+    {
+        <p>In een bewaarde omgeving teken je ook zonder internet routes over paden. Een omgeving bewaar je bij <a href="routes/nieuw">Route tekenen</a>.</p>
+    }
+    else
+    {
+        <p>Bewaar een omgeving op dit apparaat, dan teken je daar ook zonder internet routes over paden.</p>
+    }
+    @if (Offline.Current is { } current)
+    {
+        <label class="field">
+            <span>@current.Name bewaren: @(Math.Floor(Offline.Progress * 100))%</span>
+            <progress value="@Offline.Progress.ToString(CultureInfo.InvariantCulture)" max="1"></progress>
+        </label>
+        <p class="muted small">Je kunt de app gewoon gebruiken, maar sluit hem nog niet af.</p>
+        <div class="row"><button class="button quiet" type="button" @onclick="Offline.Stop">Stoppen</button></div>
+    }
+    else if (Center is not null)
+    {
+        <div class="row"><button class="button" type="button" @onclick="AddAsync">Deze omgeving bewaren</button></div>
+        <p class="muted small">10 bij 10 kilometer rond het midden van de kaart. Dat is 5 tot 25 MB, dus doe het liever met wifi.</p>
+    }
+    @if ((_problem ?? Offline.Problem) is { } problem)
+    {
+        <p class="message error" role="alert">@problem</p>
+    }
+    @if (Offline.Areas.Count > 0)
+    {
+        <ul class="list" aria-label="Bewaarde omgevingen">
+            @foreach (var area in Offline.Areas.Where(a => a.Id != Offline.Current?.Id))
+            {
+                <li @key="area.Id" class="stack">
+                    <div>
+                        <strong>@area.Name</strong><br />
+                        <span class="muted small">@(area.IsComplete ? $"Bewaard op {Dutch.Date(area.SavedOn)}" : "Nog niet compleet") · @Dutch.Number(Math.Ceiling(area.Bytes / 1e6)) MB</span>
+                    </div>
+                    <div class="row">
+                        @if (Shown.HasDelegate)
+                        {
+                            <button class="button quiet" type="button" @onclick="() => Shown.InvokeAsync(area)">Tonen</button>
+                        }
+                        <button class="button quiet" type="button" disabled="@(Offline.Current is not null)" @onclick="() => Offline.SaveAsync(area)">@(area.IsComplete ? "Bijwerken" : "Verder")</button>
+                        <button class="button danger" type="button" disabled="@(Offline.Current is not null)" @onclick="() => DeleteAsync(area)">Verwijderen</button>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    /// <summary>Het midden van de kaart, of <c>null</c> zolang de loper niet op een omgeving heeft ingezoomd. Zonder kaart leeg laten.</summary>
+    [Parameter]
+    public Func<TrackPoint?>? Center { get; set; }
+
+    [Parameter]
+    public EventCallback<OfflineArea> Shown { get; set; }
+
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Offline.Changed += Refresh;
+        await Offline.LoadAsync();
+    }
+
+    public void Dispose() => Offline.Changed -= Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private async Task AddAsync()
+    {
+        _problem = null;
+        if (Center!() is { } center)
+        {
+            await Offline.AddAsync(center);
+        }
+        else
+        {
+            _problem = "Zoom eerst in op je omgeving, of zoek je woonplaats.";
+        }
+    }
+
+    private async Task DeleteAsync(OfflineArea area)
+    {
+        if (await Device.ConfirmAsync($"'{area.Name}' van dit apparaat verwijderen? Je routes blijven staan."))
+        {
+            await Offline.DeleteAsync(area);
+        }
+    }
+}

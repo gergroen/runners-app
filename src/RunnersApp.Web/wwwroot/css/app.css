@@ -8,6 +8,7 @@
   --axis: #c2c2c2;
   --series: #257de0;
   --route: #f47230;
+  --easy: #00b894;
   --action: #1b64be;
   --action-ink: #ffffff;
   --danger: #b3261e;
@@ -25,6 +26,7 @@
     --axis: #474747;
     --series: #338ced;
     --route: #e76624;
+    --easy: #00a888;
     --action: #84b9f3;
     --action-ink: #0b0b0b;
     --danger: #ff8a80;
@@ -194,6 +196,18 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .map { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--page); }
 .map .line { fill: none; stroke: var(--route); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .map .casing { fill: none; stroke: var(--surface); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* Tempo valt op door kleur en dikte, zodat het ook zonder kleuren te zien is. */
+.rest, .block { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rest { stroke: var(--ink-2); stroke-width: 2.5; stroke-dasharray: 1 6; }
+.block.fast { stroke: var(--route); stroke-width: 7; }
+.block.easy { stroke: var(--easy); stroke-width: 4; }
+.block.edge { stroke: var(--ink-2); stroke-width: 4; }
+.map .block .casing { stroke-width: 10; stroke-linecap: butt; }
+.map.blocks .mark circle { stroke: var(--axis); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 0; padding: 0; list-style: none; }
+.legend svg { width: 28px; height: 12px; margin-right: .4rem; vertical-align: middle; }
+.block-list { margin: .5rem 0 0; font-variant-numeric: tabular-nums; }
+summary { min-height: 44px; align-content: center; color: var(--action); cursor: pointer; }
 .map .end { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
 .map .start { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
 
@@ -203,6 +217,7 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .livemap > .map.drawing { cursor: crosshair; }
 .map image { pointer-events: none; }
 .map .trail { fill: none; stroke: var(--series); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.map .area { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 5; pointer-events: none; }
 .map .mark { pointer-events: none; }
 .map .mark circle { fill: var(--surface); stroke: var(--route); stroke-width: 2; }
 .map .mark text { fill: var(--ink); font-size: 11px; font-weight: 650; }
@@ -222,6 +237,7 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .livemap .status { position: absolute; top: .6rem; left: .6rem; max-width: calc(100% - 5rem); padding: .3rem .8rem; border-radius: 999px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .livemap .controls { position: absolute; top: .6rem; right: .6rem; display: grid; gap: .4rem; }
 .livemap .controls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+progress { width: 100%; height: .6rem; accent-color: var(--series); }
 .search { display: flex; gap: .6rem; }
 .search input { flex: 1; min-width: 0; }
 .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--action); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }

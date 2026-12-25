@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Core.Routes;
@@ -27,10 +28,25 @@ public readonly record struct PathTile(int X, int Y)
     }
 }
 
+/// <summary>Soort weg of pad, op volgorde van voorkeur.</summary>
+public enum PathKind
+{
+    Footpath,
+
+    /// <summary>Een fietspad, of een onverhard pad door bos of veld.</summary>
+    Cyclepath,
+
+    /// <summary>Een straat of weg met auto's. Een stoep staat niet apart op de kaart.</summary>
+    Street,
+
+    /// <summary>Een doorgaande weg met druk verkeer.</summary>
+    MainRoad,
+}
+
 /// <param name="Id">Uniek kenmerk: een stuk dat over de rand van een vierkant loopt, komt twee keer binnen.</param>
-/// <param name="IsBusy">Een drukke weg, waar je liever omheen loopt.</param>
+/// <param name="Kind">Soort weg of pad.</param>
 /// <param name="Points">De lijn. Stukken sluiten alleen op hun uiteinden op elkaar aan, dus een viaduct is geen kruising.</param>
-public sealed record PathSegment(string Id, bool IsBusy, IReadOnlyList<TrackPoint> Points);
+public sealed record PathSegment(string Id, PathKind Kind, IReadOnlyList<TrackPoint> Points);
 
 /// <summary>Een plek op een weg of pad.</summary>
 /// <param name="Position">De plek zelf.</param>
@@ -40,8 +56,10 @@ public sealed record PathSegment(string Id, bool IsBusy, IReadOnlyList<TrackPoin
 public sealed record PathPoint(TrackPoint Position, double OffsetMeters, string SegmentId, double AlongMeters);
 
 /// <summary>
-/// Wegen en paden als netwerk, met de kortste weg tussen twee plekken (A*). Het netwerk groeit tijdens
-/// het zoeken: een vierkant wordt pas opgehaald als de route er komt.
+/// Wegen en paden als netwerk, met de prettigste weg tussen twee plekken (A*): zo kort mogelijk, maar
+/// liever over een voetpad dan een fietspad, en liever over een fietspad dan een weg met auto's. Het
+/// netwerk groeit tijdens het zoeken: een vierkant wordt pas opgehaald als de route er komt. Lukt dat
+/// niet, dan gaat het zoeken door met wat er wel is.
 /// </summary>
 public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>> load)
 {
@@ -57,7 +75,10 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
     public const double MaxLegMeters = 8_000;
 
     private const int MaxExtraTiles = 25;
-    private const double BusyFactor = 1.5;
+
+    // Zoveel keer zo lang telt een meter mee, op volgorde van PathKind. Het laagste getal moet 1 zijn,
+    // anders klopt de schatting van A* niet.
+    private static readonly double[] Factors = [1, 1.25, 1.75, 2.5];
 
     private readonly Dictionary<PathTile, Task<IReadOnlyList<Edge>>> _tiles = [];
     private readonly Dictionary<string, Edge> _edges = [];
@@ -71,9 +92,10 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
     public async Task<PathPoint?> SnapAsync(TrackPoint point)
     {
         PathPoint? isolated = null;
+        var failures = new ConcurrentDictionary<PathTile, MapServiceException>();
         foreach (var meters in new[] { NearMeters, SnapMeters })
         {
-            var loaded = await Task.WhenAll(Around(point, meters).Select(LoadAsync));
+            var loaded = await Task.WhenAll(Around(point, meters).Select(tile => TryLoadAsync(tile, failures)));
             var candidates = loaded.SelectMany(edges => edges).Distinct()
                 .Select(edge => (Edge: edge, Point: edge.Nearest(point)))
                 .Where(c => c.Point.OffsetMeters <= meters)
@@ -81,7 +103,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
                 .ToList();
             foreach (var (edge, candidate) in candidates)
             {
-                if (await IsConnectedAsync(edge))
+                if (await IsConnectedAsync(edge, failures))
                 {
                     return candidate;
                 }
@@ -90,7 +112,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
             }
         }
 
-        return isolated;
+        return isolated ?? (failures.IsEmpty ? null : throw failures.Values.First());
     }
 
     /// <returns>De lijn van begin tot eind, of <c>null</c> als er geen verbinding is.</returns>
@@ -103,7 +125,8 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
         }
 
         // Alles onderweg tegelijk ophalen scheelt wachten; wat de zoektocht verder nodig heeft, volgt vanzelf.
-        await Task.WhenAll(Between(from.Position, to.Position).Select(LoadAsync));
+        var failures = new ConcurrentDictionary<PathTile, MapServiceException>();
+        await Task.WhenAll(Between(from.Position, to.Position).Select(tile => TryLoadAsync(tile, failures)));
 
         var (first, last) = (_edges[from.SegmentId], _edges[to.SegmentId]);
         var reached = new Dictionary<Node, Step>();
@@ -137,12 +160,11 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
             }
 
             var tile = PathTile.At(node.Point);
-            if (!_tiles.ContainsKey(tile) && ++extraTiles > MaxExtraTiles)
+            if (_tiles.ContainsKey(tile) || extraTiles++ < MaxExtraTiles)
             {
-                break;
+                await TryLoadAsync(tile, failures);
             }
 
-            await LoadAsync(tile);
             foreach (var edge in _nodes[node])
             {
                 if (edge.Start == node)
@@ -157,7 +179,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
             }
         }
 
-        return finish is null ? null : Line(finish);
+        return finish is not null ? Line(finish) : failures.IsEmpty ? null : throw failures.Values.First();
 
         void Reach(Node node, Step step)
         {
@@ -191,6 +213,24 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
             }
 
             return line;
+        }
+    }
+
+    private async Task<IReadOnlyList<Edge>> TryLoadAsync(PathTile tile, ConcurrentDictionary<PathTile, MapServiceException> failures)
+    {
+        if (failures.ContainsKey(tile))
+        {
+            return [];
+        }
+
+        try
+        {
+            return await LoadAsync(tile);
+        }
+        catch (MapServiceException e)
+        {
+            failures[tile] = e;
+            return [];
         }
     }
 
@@ -241,7 +281,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
         edges.Add(edge);
     }
 
-    private async Task<bool> IsConnectedAsync(Edge edge)
+    private async Task<bool> IsConnectedAsync(Edge edge, ConcurrentDictionary<PathTile, MapServiceException> failures)
     {
         var seen = new HashSet<Edge> { edge };
         var queue = new Queue<Edge>(seen);
@@ -250,7 +290,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
             foreach (var node in new[] { current.Start, current.End })
             {
                 // Een stuk kan over de rand lopen van wat al is opgehaald.
-                await LoadAsync(PathTile.At(node.Point));
+                await TryLoadAsync(PathTile.At(node.Point), failures);
                 foreach (var next in _nodes[node].Where(seen.Add))
                 {
                     queue.Enqueue(next);
@@ -316,7 +356,7 @@ public sealed class PathNetwork(Func<PathTile, Task<IReadOnlyList<PathSegment>>>
 
         public double Length => _along[^1];
 
-        public double Cost(double from, double to) => Math.Abs(to - from) * (_segment.IsBusy ? BusyFactor : 1);
+        public double Cost(double from, double to) => Math.Abs(to - from) * Factors[(int)_segment.Kind];
 
         public PathPoint Nearest(TrackPoint point)
         {
