@@ -1,0 +1,21 @@
+<ul class="list">
+    @foreach (var run in Runs)
+    {
+        <li @key="run.Id">
+            <a class="item" href="gepland/@run.Id">
+                <strong>@run.Name</strong>
+                <strong>@Dutch.Time(run.StartsAt)</strong>
+                <span class="muted small">@Dutch.Date(Day(run))</span>
+                <span class="muted small">@Dutch.DaysAway(Day(run), Today)</span>
+            </a>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<PlannedRun> Runs { get; set; } = [];
+
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+
+    private static DateOnly Day(PlannedRun run) => DateOnly.FromDateTime(run.StartsAt.DateTime);
+}

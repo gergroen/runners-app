@@ -63,6 +63,15 @@ public static class Dutch
 
     public static string Time(DateTimeOffset time) => string.Create(CultureInfo.InvariantCulture, $"{time.Hour:00}:{time.Minute:00}");
 
+    /// <summary>Hoe lang het nog duurt tot een dag, bijvoorbeeld morgen of over 3 dagen.</summary>
+    public static string DaysAway(DateOnly date, DateOnly today) => (date.DayNumber - today.DayNumber) switch
+    {
+        < 0 => "geweest",
+        0 => "vandaag",
+        1 => "morgen",
+        var days => $"over {Number(days)} dagen",
+    };
+
     public static string DayMonth(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {ShortMonths[date.Month - 1]}");
 

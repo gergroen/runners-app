@@ -21,11 +21,17 @@ public sealed class WeatherForecast(IReadOnlyList<WeatherStep> steps, IReadOnlyL
     public IReadOnlyList<PrecipitationHour> Hours(DateTimeOffset from, DateTimeOffset to) =>
         [.. hours.Where(h => h.End > from && h.Start < to)];
 
+    /// <inheritdoc cref="PrecipitationHours.Between"/>
+    public Precipitation Between(DateTimeOffset from, DateTimeOffset to) => hours.Between(from, to);
+}
+
+public static class PrecipitationHours
+{
     /// <summary>Wat er in een periode valt. Een uur dat er half in valt, telt voor de helft.</summary>
-    public Precipitation Between(DateTimeOffset from, DateTimeOffset to)
+    public static Precipitation Between(this IEnumerable<PrecipitationHour> hours, DateTimeOffset from, DateTimeOffset to)
     {
         var (water, snow) = (0d, 0d);
-        foreach (var hour in Hours(from, to))
+        foreach (var hour in hours.Where(h => h.End > from && h.Start < to))
         {
             var part = ((hour.End < to ? hour.End : to) - (hour.Start > from ? hour.Start : from)).TotalHours;
             water += hour.Amount.WaterMillimeters * part;

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Planning;
 using RunnersApp.Core.Routes;
 using RunnersApp.Core.Sharing;
 using RunnersApp.Core.Tracks;
@@ -53,6 +54,9 @@ public sealed record Backup
 
     public IReadOnlyList<IntervalPlan> Plans { get; init; } = [];
 
+    /// <summary>Geplande lopen. Ontbreken in een back-up van een oudere app.</summary>
+    public IReadOnlyList<PlannedRun> PlannedRuns { get; init; } = [];
+
     /// <summary>GPS-sporen (<see cref="TrackCodec"/>) per activiteit of route.</summary>
     public IReadOnlyDictionary<Guid, string> Tracks { get; init; } = new Dictionary<Guid, string>();
 
@@ -97,6 +101,11 @@ public sealed record Backup
             throw new FormatException("In deze back-up staat een beschadigd intervalschema.");
         }
 
+        if (!backup.PlannedRuns.All(r => r is { IsValid: true }))
+        {
+            throw new FormatException("In deze back-up staat een beschadigde geplande loop.");
+        }
+
         return backup;
     }
 }
@@ -112,6 +121,7 @@ public sealed record Backup
 [JsonSerializable(typeof(RecordingDraft))]
 [JsonSerializable(typeof(IntervalPlan[]))]
 [JsonSerializable(typeof(OfflineArea[]))]
+[JsonSerializable(typeof(PlannedRun[]))]
 [JsonSerializable(typeof(Backup))]
 [JsonSerializable(typeof(ShareCard))]
 [JsonSerializable(typeof(GroupRun))]

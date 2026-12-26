@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using RunnersApp.Core.Tracks;
+using RunnersApp.Core.Weather;
 using RunnersApp.Web.Services;
 
 namespace RunnersApp.Web.Components;
@@ -25,7 +26,7 @@ public abstract class WeatherView : ComponentBase, IDisposable
     /// <summary>De plek waar het om gaat.</summary>
     protected virtual TrackPoint? Spot => Place;
 
-    protected WeatherReport? Report => Spot is { } spot ? Weather.For(spot) : null;
+    protected WeatherReport<WeatherForecast>? Report => Spot is { } spot ? Weather.For(spot) : null;
 
     protected DateTimeOffset Now => Time.GetUtcNow();
 

@@ -1,0 +1,37 @@
+@page "/gepland"
+@inject RunnersData Data
+@inject TimeProvider Time
+
+<PageTitle>Geplande lopen – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Geplande lopen</h1>
+    <div class="row"><a class="button" href="gepland/nieuw">Loop plannen</a></div>
+    @if (_runs is not null)
+    {
+        var (past, coming) = (_runs.Where(IsPast).Reverse().ToList(), _runs.Where(r => !IsPast(r)).ToList());
+        @if (coming.Count == 0)
+        {
+            <p class="muted">Er staat niets gepland. Plan een loop en je ziet het weer, of je licht nodig hebt en wat je aantrekt.</p>
+        }
+        else
+        {
+            <PlannedRunList Runs="coming" Today="Data.Today" />
+        }
+        @if (past.Count > 0)
+        {
+            <details>
+                <summary>Geweest (@past.Count)</summary>
+                <PlannedRunList Runs="past" Today="Data.Today" />
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PlannedRun>? _runs;
+
+    protected override async Task OnInitializedAsync() => _runs = await Data.GetPlannedRunsAsync();
+
+    private bool IsPast(PlannedRun run) => run.IsPast(Time.GetUtcNow());
+}

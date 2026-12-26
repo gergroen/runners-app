@@ -21,10 +21,20 @@ public static class FieldChecks
     public static bool TryParseStart(string? text, out DateTime start) =>
         DateTime.TryParseExact(text, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out start);
 
+    /// <summary>Zoals een invoerveld voor datum en tijd het wil.</summary>
+    public static string StartText(DateTime start) => start.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
     public static string? Start(string? text, DateTime now) =>
         !TryParseStart(text, out var start) ? "Vul een datum en een tijd in."
         : start > now ? "Dit moment moet nog komen. Kijk de datum en de tijd na."
         : start < Earliest ? "Kijk het jaar na."
+        : null;
+
+    /// <summary>Wanneer een geplande loop begint.</summary>
+    public static string? PlannedStart(string? text, DateTime now) =>
+        !TryParseStart(text, out var start) ? "Vul een datum en een tijd in."
+        : start <= now ? "Dit moment is al geweest. Kies een moment dat nog komt."
+        : start > now.AddYears(2) ? "Kijk het jaar na."
         : null;
 
     public static string? Distance(string? kilometers) =>

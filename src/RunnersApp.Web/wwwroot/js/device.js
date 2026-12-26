@@ -13,6 +13,11 @@ async function toPng(svg) {
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     canvas.getContext('2d').drawImage(image, 0, 0);
+    if (svg.includes('<image')) {
+      // Safari laat de kaart in de afbeelding de eerste keer soms weg; de tweede keer staat hij er wel.
+      await new Promise(resolve => setTimeout(resolve, 150));
+      canvas.getContext('2d').drawImage(image, 0, 0);
+    }
     return await new Promise((resolve, reject) =>
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Geen afbeelding')), 'image/png'));
   } finally {

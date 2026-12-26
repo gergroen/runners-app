@@ -1,0 +1,238 @@
+@page "/gepland/nieuw"
+@page "/gepland/{Id:guid}/aanpassen"
+@inject RunnersData Data
+@inject PdokClient Maps
+@inject Device Device
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+
+<PageTitle>@Heading – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">@Heading</h1>
+    @if (_ready)
+    {
+        <CheckedForm Class="card stack" Submitted="SaveAsync">
+            <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.PlannedStart(t, Now)" min="@FieldChecks.StartText(Now)" />
+            @if (_routes.Count > 0)
+            {
+                <label class="field">
+                    <span>Route</span>
+                    <select @bind="_routeId">
+                        <option value="">Geen</option>
+                        @foreach (var route in _routes)
+                        {
+                            <option value="@route.Id">@route.Name (@Dutch.Kilometers(route.DistanceMeters, 1))</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (_plans.Count > 0)
+            {
+                <label class="field">
+                    <span>Intervalschema</span>
+                    <select @bind="_planId">
+                        <option value="">Geen</option>
+                        @foreach (var plan in _plans)
+                        {
+                            <option value="@plan.Id">@plan.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <TextField Label="Startlocatie" @bind-Value="_place" maxlength="100" placeholder="Bijvoorbeeld: parkeerplaats Sloterplas" />
+            <p class="muted small">@SpotText</p>
+            <div class="row">
+                @if (_hasMap)
+                {
+                    <button class="button quiet" type="button" disabled="@_busy" @onclick="LookUpAsync">@(_routeId is null ? "Plek opzoeken" : "Straat bij de start opzoeken")</button>
+                }
+                @if (_routeId is null)
+                {
+                    <button class="button quiet" type="button" disabled="@_busy" @onclick="LocateAsync">Ik start waar ik nu ben</button>
+                }
+            </div>
+            @if (_problem is not null)
+            {
+                <p class="message error" role="alert">@_problem</p>
+            }
+            @if (_places is { Count: 0 })
+            {
+                <p class="muted small" role="status">Niets gevonden in Nederland.</p>
+            }
+            else if (_places is not null)
+            {
+                <ul class="list" aria-label="Gevonden plaatsen">
+                    @foreach (var place in _places)
+                    {
+                        <li><button class="link" type="button" @onclick="() => Choose(place)">@place.Name</button></li>
+                    }
+                </ul>
+            }
+            <TextField Label="Naam" @bind-Value="_name" maxlength="100" placeholder="@DefaultName" />
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <div class="row">
+                <button class="button" type="submit">Bewaren</button>
+                <a class="button quiet" href="@(Id is null ? "gepland" : $"gepland/{Id}")">Annuleren</a>
+            </div>
+        </CheckedForm>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "route")] public Guid? RouteId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "schema")] public Guid? PlanId { get; set; }
+
+    private bool _ready;
+    private bool _hasMap;
+    private bool _busy;
+    private IReadOnlyList<SavedRoute> _routes = [];
+    private IReadOnlyList<IntervalPlan> _plans = [];
+    private string? _start;
+    private Guid? _routeId;
+    private Guid? _planId;
+    private string? _place;
+    private string? _name;
+    private TrackPoint? _spot;
+    private string? _spotName;
+    private IReadOnlyList<Place>? _places;
+    private string? _problem;
+    private string? _error;
+
+    private string Heading => Id is null ? "Loop plannen" : "Geplande loop aanpassen";
+
+    private DateTime Now => Time.GetLocalNow().DateTime;
+
+    private string DefaultName => FieldChecks.TryParseStart(_start, out var start) ? Dutch.RunName(Local(start)) : "Loop";
+
+    private string SpotText =>
+        _routeId is not null ? "Je start waar de route begint. Schrijf erbij hoe die plek heet, dan staat dat ook op de afbeelding die je deelt."
+        : _spot is not null ? $"Plek voor het weer en het advies: {_spotName}."
+        : _hasMap ? "Zoek de plek op, dan krijg je ook het weer en advies over licht en kleding."
+        : "Weet de app waar je start, dan krijg je ook het weer en advies over licht en kleding.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
+        _plans = await Data.GetPlansAsync();
+        _hasMap = (await Data.GetSettingsAsync()).ShowMapTiles;
+        if (Id is { } id)
+        {
+            if ((await Data.GetPlannedRunsAsync()).FirstOrDefault(r => r.Id == id) is not { } run)
+            {
+                Navigation.NavigateTo("gepland", replace: true);
+                return;
+            }
+
+            (_start, _name, _place) = (FieldChecks.StartText(run.StartsAt.DateTime), run.Name, run.Place);
+            (_routeId, _planId) = (run.RouteId, run.PlanId);
+            (_spot, _spotName) = (run.Spot, "eerder gekozen");
+        }
+        else
+        {
+            (_routeId, _planId) = (RouteId, PlanId);
+        }
+
+        // Wat intussen weg is, kan ook niet meer gekozen zijn.
+        _routeId = _routes.Any(r => r.Id == _routeId) ? _routeId : null;
+        _planId = _plans.Any(p => p.Id == _planId) ? _planId : null;
+        _ready = true;
+    }
+
+    private Task LookUpAsync() => RunAsync(async () =>
+    {
+        if (_routeId is { } route)
+        {
+            if (await GetRouteStartAsync(route) is { } start && await Maps.GetStreetAsync(start) is { } street)
+            {
+                _place = street;
+            }
+            else
+            {
+                _problem = "Bij het begin van deze route is geen straat gevonden. Vul zelf in waar je start.";
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_place))
+        {
+            _problem = "Vul eerst een straat, plaats of adres in.";
+        }
+        else
+        {
+            _places = await Maps.SearchAsync(_place.Trim());
+        }
+    });
+
+    private Task LocateAsync() => RunAsync(async () =>
+    {
+        if (await Device.GetPositionAsync() is { } here)
+        {
+            (_spot, _spotName) = (here, "waar je nu bent");
+        }
+        else
+        {
+            _problem = "Je locatie is niet bekend. Kijk of de app je locatie mag gebruiken.";
+        }
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _problem, _places) = (true, null, null);
+        try
+        {
+            await action();
+        }
+        catch (MapServiceException e)
+        {
+            _problem = e.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Choose(Place place) => (_place, _spot, _spotName, _places) = (place.Name, place.Position, place.Name, null);
+
+    private async Task<TrackPoint?> GetRouteStartAsync(Guid route) =>
+        await Data.GetTrackAsync(route) is { Points: [var start, ..] } ? start : null;
+
+    private async Task SaveAsync()
+    {
+        // Het formulier heeft dit veld al nagekeken.
+        if (!FieldChecks.TryParseStart(_start, out var start))
+        {
+            return;
+        }
+
+        try
+        {
+            var spot = _routeId is { } route ? await GetRouteStartAsync(route) : _spot;
+            var run = new PlannedRun
+            {
+                Id = Id ?? Guid.CreateVersion7(),
+                Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
+                StartsAt = Local(start),
+                RouteId = _routeId,
+                PlanId = _planId,
+                Place = string.IsNullOrWhiteSpace(_place) ? null : _place.Trim(),
+                Latitude = spot?.Latitude,
+                Longitude = spot?.Longitude,
+            };
+            await Data.SavePlannedRunAsync(run);
+            Navigation.NavigateTo($"gepland/{run.Id}");
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private static DateTimeOffset Local(DateTime time) => new(time, TimeZoneInfo.Local.GetUtcOffset(time));
+}

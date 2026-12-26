@@ -1,5 +1,6 @@
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Planning;
 using RunnersApp.Core.Routes;
 using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
@@ -18,6 +19,7 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     // Bij de instellingen en niet in een eigen tabel: een nieuwere databaseversie zou een opname in een
     // tabblad met de vorige app-versie afbreken.
     private const string PlansKey = "plans";
+    private const string PlannedKey = "planned";
     private const string OfflineKey = "offline";
 
     private static readonly RunnersJsonContext Json = RunnersJsonContext.Default;
@@ -75,10 +77,20 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     public async Task<IReadOnlyList<IntervalPlan>> GetPlansAsync() =>
         [.. (await store.GetAsync(Settings, PlansKey, Json.IntervalPlanArray) ?? []).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
 
-    public async Task SavePlanAsync(IntervalPlan plan) => await store.WriteAsync(PutPlans(Merge(await GetPlansAsync(), [plan])));
+    public async Task SavePlanAsync(IntervalPlan plan) => await store.WriteAsync(PutPlans(Merge(await GetPlansAsync(), [plan], p => p.Id)));
 
     public async Task DeletePlanAsync(Guid id) =>
         await store.WriteAsync(PutPlans([.. (await GetPlansAsync()).Where(p => p.Id != id)]));
+
+    /// <summary>Geplande lopen, de eerste voorop.</summary>
+    public async Task<IReadOnlyList<PlannedRun>> GetPlannedRunsAsync() =>
+        [.. (await store.GetAsync(Settings, PlannedKey, Json.PlannedRunArray) ?? []).OrderBy(r => r.StartsAt)];
+
+    public async Task SavePlannedRunAsync(PlannedRun run) =>
+        await store.WriteAsync(PutPlanned(Merge(await GetPlannedRunsAsync(), [run], r => r.Id)));
+
+    public async Task DeletePlannedRunAsync(Guid id) =>
+        await store.WriteAsync(PutPlanned([.. (await GetPlannedRunsAsync()).Where(r => r.Id != id)]));
 
     /// <summary>De bewaarde omgevingen. Niet in de back-up: de kaart zelf past daar niet in, en is zo weer opgehaald.</summary>
     public async Task<IReadOnlyList<OfflineArea>> GetOfflineAreasAsync() =>
@@ -113,6 +125,7 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
             Activities = activities,
             Routes = routes,
             Plans = await GetPlansAsync(),
+            PlannedRuns = await GetPlannedRunsAsync(),
             Tracks = tracks,
         };
     }
@@ -124,7 +137,8 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
             .. backup.Activities.Select(a => StoreChange.Put(Activities, a.Id.ToString(), a, Json.Activity)),
             .. backup.Routes.Select(r => StoreChange.Put(Routes, r.Id.ToString(), r, Json.SavedRoute)),
             .. backup.Tracks.Select(t => new StoreChange(Tracks, t.Key.ToString(), t.Value)),
-            PutPlans(Merge(await GetPlansAsync(), backup.Plans)),
+            PutPlans(Merge(await GetPlansAsync(), backup.Plans, p => p.Id)),
+            PutPlanned(Merge(await GetPlannedRunsAsync(), backup.PlannedRuns, r => r.Id)),
         ]);
 
     public Task ClearAsync() => store.ClearAsync();
@@ -133,8 +147,10 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
 
     private static StoreChange PutPlans(IntervalPlan[] plans) => StoreChange.Put(Settings, PlansKey, plans, Json.IntervalPlanArray);
 
-    private static IntervalPlan[] Merge(IEnumerable<IntervalPlan> existing, IReadOnlyList<IntervalPlan> added) =>
-        [.. existing.Where(p => added.All(a => a.Id != p.Id)), .. added];
+    private static StoreChange PutPlanned(PlannedRun[] runs) => StoreChange.Put(Settings, PlannedKey, runs, Json.PlannedRunArray);
+
+    private static T[] Merge<T>(IEnumerable<T> existing, IReadOnlyList<T> added, Func<T, Guid> id) =>
+        [.. existing.Where(e => added.All(a => id(a) != id(e))), .. added];
 
     private static StoreChange[] WithTrack(StoreChange item, Guid id, Track? track) =>
         track is null ? [item] : [item, new StoreChange(Tracks, id.ToString(), TrackCodec.Encode(track))];

@@ -1,0 +1,214 @@
+@page "/gepland/{Id:guid}"
+@implements IAsyncDisposable
+@inject RunnersData Data
+@inject LocalWeather Weather
+@inject PdokClient Maps
+@inject Device Device
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+
+<PageTitle>@(_run?.Name ?? "Geplande loop") – Runners App</PageTitle>
+
+@if (_briefing is { } briefing)
+{
+    var run = briefing.Run;
+    <div class="page">
+        <div>
+            <h1 tabindex="-1">@run.Name</h1>
+            <p class="muted">@Dutch.DateTime(run.StartsAt)@(briefing.HasEstimate ? $", klaar rond {Dutch.Time(briefing.EndsAt)}" : "")</p>
+        </div>
+        @if (IsPast)
+        {
+            <p class="message">Deze loop is geweest. Nog een keer? Kies bij Aanpassen een nieuw moment.</p>
+        }
+        @if (_layout is not null)
+        {
+            <LiveMap Label="@($"Kaart van {briefing.RouteName} met {briefing.Plan!.Name}")" Route="briefing.Route" Blocks="_layout.Stretches" />
+        }
+        else if (briefing.Route is not null)
+        {
+            <RouteMap Track="briefing.Route" Label="@($"Kaart van {briefing.RouteName}")" />
+        }
+        @if (run.Place is not null || briefing.Route is not null || briefing.Plan is not null)
+        {
+            <section class="card">
+                <dl class="facts">
+                    @if (run.Place is not null)
+                    {
+                        <div><dt>Start</dt><dd>@run.Place</dd></div>
+                    }
+                    @if (briefing.Route is { } route)
+                    {
+                        <div><dt>Route</dt><dd><a href="routes/@run.RouteId">@briefing.RouteName</a>, @Dutch.Kilometers(route.DistanceMeters)</dd></div>
+                    }
+                    @if (briefing.Plan is { } plan)
+                    {
+                        <div><dt>Schema</dt><dd><a href="schemas/@plan.Id">@plan.Name</a>: @plan.Describe()</dd></div>
+                    }
+                </dl>
+            </section>
+        }
+        <div class="row">
+            @if (!IsPast)
+            {
+                <a class="button" href="@RunUrl">Loop starten</a>
+            }
+            <a class="button @(IsPast ? null : "quiet")" href="gepland/@run.Id/aanpassen">Aanpassen</a>
+        </div>
+        @if (!IsPast)
+        {
+            <RunAdvice Briefing="briefing" Refresh="() => LoadWeatherAsync(now: true)" />
+            <SharePanel Heading="Loop promoten" Card="_card!" Map="_pictures" ShowImage="true" Note="@ShareNote" />
+        }
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
+        }
+        <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
+    </div>
+}
+else if (_loaded)
+{
+    <div class="page">
+        <h1 tabindex="-1">Geplande loop niet gevonden</h1>
+        <p>Deze loop staat niet op dit apparaat. <a href="gepland">Alle geplande lopen</a></p>
+    </div>
+}
+
+@code {
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private Timer? _timer;
+    private bool _loaded;
+    private PlannedRun? _run;
+    private SavedRoute? _route;
+    private Track? _track;
+    private IntervalPlan? _plan;
+    private PaceGuess _paces = PaceGuess.Default;
+    private WeatherReport<LongForecast>? _report;
+    private RunBriefing? _briefing;
+    private IntervalLayout? _layout;
+    private ShareCard? _card;
+    private IReadOnlyList<MapPicture> _pictures = [];
+    private string? _error;
+
+    private bool IsPast => _run!.IsPast(Time.GetUtcNow());
+
+    private string RunUrl
+    {
+        get
+        {
+            string?[] choices = [_briefing!.Route is null ? null : $"route={_run!.RouteId}", _plan is null ? null : $"schema={_plan.Id}"];
+            var query = string.Join('&', choices.Where(c => c is not null));
+            return query.Length == 0 ? "opnemen" : $"opnemen?{query}";
+        }
+    }
+
+    private string ShareNote
+    {
+        get
+        {
+            var who = _briefing switch
+            {
+                { Route: not null } => "De hele route gaat mee, ook start en finish. Wie dit ziet, weet dus waar en wanneer je loopt.",
+                { Run.Place: not null } => "Wie dit ziet, weet waar en wanneer je loopt.",
+                _ => "Wie dit ziet, weet wanneer je loopt.",
+            };
+            return _briefing!.Weather is null ? who : $"{who} Het weer verandert niet mee: deel de afbeelding opnieuw als de verwachting anders wordt.";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Weather.Changed += OnWeatherChanged;
+        _timer = new Timer(_ => _ = InvokeAsync(() => LoadWeatherAsync()), null, Interval, Interval);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _run = (await Data.GetPlannedRunsAsync()).FirstOrDefault(r => r.Id == Id);
+        if (_run is not null)
+        {
+            _route = _run.RouteId is { } route ? await Data.GetRouteAsync(route) : null;
+            _track = _route is { HasTrack: true } ? await Data.GetTrackAsync(_route.Id) : null;
+            _plan = (await Data.GetPlansAsync()).FirstOrDefault(p => p.Id == _run.PlanId);
+            _paces = await Data.GetPacesAsync();
+            await Weather.ReadSettingAsync();
+            Brief();
+            _layout = _plan is not null && _briefing!.Route is { } line ? IntervalLayout.For(_plan, line.DistanceMeters, _paces) : null;
+        }
+
+        _loaded = true;
+        await Task.WhenAll(LoadWeatherAsync(), LoadPicturesAsync());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Weather.Changed -= OnWeatherChanged;
+        if (_timer is not null)
+        {
+            await _timer.DisposeAsync();
+        }
+    }
+
+    private void OnWeatherChanged() => _ = InvokeAsync(() =>
+    {
+        if (_run is not null)
+        {
+            Brief();
+            StateHasChanged();
+        }
+    });
+
+    private void Brief()
+    {
+        var spot = _track is { Points: [var start, ..] } ? start : _run!.Spot;
+        _report = spot is { } place ? Weather.LongFor(place) : null;
+        _briefing = RunBriefing.Create(_run!, _route, _track, _plan, _paces, _report?.Forecast, _report?.FetchedAt);
+        _card = ShareCard.ForPlannedRun(_briefing);
+    }
+
+    /// <summary>Alleen als er voor dat moment een verwachting is; anders hoeft de weerdienst niets te weten.</summary>
+    private async Task LoadWeatherAsync(bool now = false)
+    {
+        if (_briefing is { Spot: { } spot } && !IsPast && LongForecast.AvailableFrom(_briefing.EndsAt) <= DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime))
+        {
+            await Weather.RefreshLongAsync(spot, now);
+        }
+    }
+
+    private async Task LoadPicturesAsync()
+    {
+        _pictures = [];
+        if (_briefing?.Route is null || IsPast || !(await Data.GetSettingsAsync()).ShowMapTiles)
+        {
+            return;
+        }
+
+        // Dezelfde lijn als op de afbeelding, anders past de kaart er niet onder.
+        var view = SharePoster.MapOf(TrackCodec.Decode(_card!.Route!));
+        if (view.InNetherlands)
+        {
+            _pictures = await Maps.GetPicturesAsync(view);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Device.ConfirmAsync($"'{_run!.Name}' definitief verwijderen?"))
+        {
+            try
+            {
+                await Data.DeletePlannedRunAsync(Id);
+                Navigation.NavigateTo("");
+            }
+            catch (StorageException e)
+            {
+                _error = e.Message;
+            }
+        }
+    }
+}

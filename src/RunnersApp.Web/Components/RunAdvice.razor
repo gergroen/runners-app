@@ -1,0 +1,92 @@
+@* Het weer tijdens een geplande loop, en wat dat betekent voor licht en kleding. *@
+@inject LocalWeather Weather
+@inject TimeProvider Time
+
+@if (Briefing.Spot is not { } spot)
+{
+    <section class="card stack">
+        <h2>Weer en advies</h2>
+        <p>Kies een route of zoek de startplek op. Dan zie je hier het weer, en advies over licht en kleding.</p>
+        <div class="row"><a class="button quiet" href="gepland/@Briefing.Run.Id/aanpassen">Startplek kiezen</a></div>
+    </section>
+}
+else
+{
+    <section class="card stack">
+        <h2>Weer tijdens je loop</h2>
+        @if (Weather.IsOn == false)
+        {
+            <WeatherOptIn TurnedOn="Refresh">Bekijk de verwachting voor je loop, en wat je dan het beste aantrekt.</WeatherOptIn>
+        }
+        else if (Briefing.Weather is { } weather)
+        {
+            <dl class="tiles">
+                <div><dt>Temperatuur</dt><dd>@Dutch.Number(weather.Temperature) °C</dd></div>
+                <div><dt>Voelt als</dt><dd>@Dutch.Number(weather.FeelsLike) °C</dd></div>
+                <div><dt>Wind</dt><dd>@(weather.Wind.Force == 0 ? "Windstil" : $"{weather.Wind.Direction} {weather.Wind.Force} Bft")</dd></div>
+                <div><dt>Neerslag</dt><dd><PrecipitationAmount Value="weather.Precipitation" /></dd></div>
+            </dl>
+            @if (Briefing.Run.StartsAt - Time.GetUtcNow() > Unsure)
+            {
+                <p>Zo ver vooruit is de verwachting nog onzeker. Kijk een dag van tevoren nog eens.</p>
+            }
+            <p class="muted small">
+                Van @Dutch.Time(Briefing.Run.StartsAt) tot @Dutch.Time(Briefing.EndsAt)@(Briefing.HasEstimate ? "" : ", gerekend met een uur lopen"). Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)@(Briefing.WeatherFrom is { } from ? $", opgehaald om {Dutch.Time(from)}" : "").
+            </p>
+        }
+        else if (LongForecast.AvailableFrom(Briefing.EndsAt) is var first && first > DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime))
+        {
+            <p>Er is een verwachting voor de komende twee weken. Kijk vanaf @Dutch.Date(first) nog eens; dan zie je hier ook het kledingadvies.</p>
+        }
+        else if (Weather.LongProblemAt(spot) is { } problem)
+        {
+            <p role="status">@problem</p>
+            <div class="row"><button class="button quiet" type="button" @onclick="Refresh">Opnieuw proberen</button></div>
+        }
+        else if (Weather.LongFor(spot) is not null)
+        {
+            <p>Voor dit moment is er geen verwachting meer.</p>
+        }
+        else
+        {
+            <p class="muted">Weer ophalen…</p>
+        }
+    </section>
+    @if (Briefing.Light is { } light)
+    {
+        <section class="card stack">
+            <h2>Verlichting</h2>
+            <p>@light.Summary.</p>
+            @if (light.Level == LightLevel.Dark)
+            {
+                <p class="muted small">De app weet niet waar lantaarns staan. Op een onverlicht pad heb je een lamp nodig die ver genoeg schijnt.</p>
+            }
+            @if (light is { Sunrise: { } sunrise, Sunset: { } sunset })
+            {
+                <p class="muted small">Zon op om @Dutch.Time(sunrise), zon onder om @Dutch.Time(sunset).</p>
+            }
+        </section>
+    }
+    @if (Briefing.Clothing is { } clothing)
+    {
+        <section class="card stack">
+            <h2>Kleding</h2>
+            <p>@clothing.Summary.</p>
+            @foreach (var tip in clothing.Tips)
+            {
+                <p>@tip</p>
+            }
+            <p class="muted small">Dit is een vuistregel. De een heeft het sneller koud dan de ander.</p>
+        </section>
+    }
+}
+
+@code {
+    /// <summary>Verder vooruit veranderen verwachtingen nog flink.</summary>
+    private static readonly TimeSpan Unsure = TimeSpan.FromDays(5);
+
+    [Parameter, EditorRequired] public RunBriefing Briefing { get; set; } = null!;
+
+    /// <summary>De loper wil het weer, of nog eens proberen.</summary>
+    [Parameter] public EventCallback Refresh { get; set; }
+}

@@ -134,6 +134,12 @@ main:has(> .startbar) { padding-bottom: calc(3.8rem + env(safe-area-inset-bottom
 .tiles.large dd { font-size: clamp(1.6rem, 8.6vw, 2.1rem); }
 .tiles.three { grid-template-columns: repeat(3, 1fr); }
 
+/* Hele zinnen bij een kopje, in plaats van een los cijfer. */
+.facts { display: grid; gap: .75rem; margin: 0; }
+.facts dt { color: var(--ink-2); font-size: .875rem; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.poster { width: 100%; max-width: 24rem; height: auto; border-radius: var(--radius); }
+
 .button {
   display: inline-flex;
   align-items: center;

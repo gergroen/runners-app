@@ -536,7 +536,9 @@ public sealed partial class AppTests
                 ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
                 : route.FulfillAsync(new()
                 {
-                    BodyBytes = WeatherFiles.Bytes(WeatherFiles.Forecast(DateTimeOffset.UtcNow, [.. Enumerable.Repeat(perHour, 10)])),
+                    BodyBytes = WeatherFiles.Bytes(route.Request.Url.Contains("forecast_days", StringComparison.Ordinal)
+                        ? WeatherFiles.TwoWeeks(DateTimeOffset.UtcNow, 8.4, 4.6, perHour)
+                        : WeatherFiles.Forecast(DateTimeOffset.UtcNow, [.. Enumerable.Repeat(perHour, 10)])),
                     ContentType = "application/json",
                     Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
                 });

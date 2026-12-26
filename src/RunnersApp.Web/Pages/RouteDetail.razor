@@ -50,7 +50,8 @@
         <div class="row">
             @if (_track is not null)
             {
-                <a class="button" href="@RunUrl">Route lopen</a>
+                <a class="button" href="opnemen@(Choices)">Route lopen</a>
+                <a class="button quiet" href="gepland/nieuw@(Choices)">Loop plannen</a>
             }
             <a class="button @(_track is null ? null : "quiet")" href="routes/@route.Id/aanpassen">@(_track is null ? "Route tekenen" : "Aanpassen")</a>
         </div>
@@ -95,7 +96,8 @@ else if (_loaded)
 
     private TrackPoint? Start => _track is { Points: [var start, ..] } ? start : null;
 
-    private string RunUrl => $"opnemen?route={Id}{(_plan is null ? "" : $"&schema={_plan.Id}")}";
+    /// <summary>De route en het schema, om mee te nemen naar opnemen of plannen.</summary>
+    private string Choices => $"?route={Id}{(_plan is null ? "" : $"&schema={_plan.Id}")}";
 
     protected override async Task OnParametersSetAsync()
     {

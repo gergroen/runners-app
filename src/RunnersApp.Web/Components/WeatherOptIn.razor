@@ -1,0 +1,18 @@
+@* Vraagt of het weer aan mag: dan gaat er iets naar een dienst van buiten. *@
+@inject LocalWeather Weather
+
+<p>@ChildContent</p>
+<p class="muted small">De app haalt het weer op bij Open-Meteo, een open weerdienst. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer. Je loopjes en routes blijven op dit apparaat. Uitzetten kan altijd bij Instellingen.</p>
+<div class="row"><button class="button quiet" type="button" @onclick="TurnOnAsync">Weer tonen</button></div>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    [Parameter] public EventCallback TurnedOn { get; set; }
+
+    private async Task TurnOnAsync()
+    {
+        await Weather.TurnAsync(true);
+        await TurnedOn.InvokeAsync();
+    }
+}

@@ -23,7 +23,7 @@
             </label>
             @if (!HasMeasuredValues)
             {
-                <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.Start(t, Now)" max="@Input(Now)" />
+                <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.Start(t, Now)" max="@FieldChecks.StartText(Now)" />
                 <div class="columns">
                     <TextField Label="Afstand (km)" @bind-Value="_distance" Check="FieldChecks.Distance" inputmode="decimal" placeholder="10,5" />
                     <TextField Label="Tijd (u:mm:ss of mm:ss)" @bind-Value="_duration" Check="t => FieldChecks.RunTime(t, _distance)" placeholder="52:30" />
@@ -75,13 +75,13 @@
             }
 
             (_title, _type, _notes) = (_existing.Title, _existing.Type, _existing.Notes);
-            _start = Input(_existing.StartedAt.DateTime);
+            _start = FieldChecks.StartText(_existing.StartedAt.DateTime);
             _distance = Dutch.Number(_existing.DistanceMeters / 1000, 3).Replace(".", "", StringComparison.Ordinal);
             _duration = Dutch.Duration(_existing.Duration);
         }
         else
         {
-            _start = Input(Now.Date.AddHours(Now.Hour));
+            _start = FieldChecks.StartText(Now.Date.AddHours(Now.Hour));
         }
 
         _ready = true;
@@ -131,7 +131,4 @@
 
         Navigation.NavigateTo($"activiteiten/{activity.Id}");
     }
-
-    /// <summary>Zoals een invoerveld voor datum en tijd het wil.</summary>
-    private static string Input(DateTime time) => time.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
 }

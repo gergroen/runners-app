@@ -36,5 +36,31 @@ public static class WeatherFiles
             """;
     }
 
+    /// <summary>Twee weken vooruit, met elk uur hetzelfde weer.</summary>
+    /// <param name="now">Het moment van opvragen.</param>
+    /// <param name="temperature">Temperatuur.</param>
+    /// <param name="feelsLike">Gevoelstemperatuur.</param>
+    /// <param name="perHour">Wat er elk uur valt.</param>
+    /// <param name="code">De weercode; 45 is mist.</param>
+    public static string TwoWeeks(DateTimeOffset now, double temperature, double feelsLike, Precipitation perHour, int code = 3)
+    {
+        var midnight = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).ToUnixTimeSeconds();
+        string All(double value) => string.Join(',', Enumerable.Repeat(value.ToString("0.##", CultureInfo.InvariantCulture), 336));
+        return $$"""
+            {"latitude":52.01,"longitude":4.29,"utc_offset_seconds":0,"hourly":{
+            "time":[{{string.Join(',', Enumerable.Range(0, 336).Select(i => midnight + (i * 3600)))}}],
+            "temperature_2m":[{{All(temperature)}}],
+            "apparent_temperature":[{{All(feelsLike)}}],
+            "wind_speed_10m":[{{All(6.3)}}],
+            "wind_direction_10m":[{{All(221)}}],
+            "uv_index":[{{All(0.4)}}],
+            "weather_code":[{{All(code)}}],
+            "precipitation":[{{All(perHour.WaterMillimeters)}}],
+            "snowfall":[{{All(perHour.SnowCentimeters)}}]
+            }
+            }
+            """;
+    }
+
     public static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 }

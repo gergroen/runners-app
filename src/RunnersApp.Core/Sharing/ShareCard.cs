@@ -1,5 +1,6 @@
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Formatting;
+using RunnersApp.Core.Planning;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Core.Sharing;
@@ -9,7 +10,13 @@ public sealed record ShareFact(string Label, string Value);
 /// <summary>Wat de ontvanger te zien krijgt: bewust alleen de getoonde tekst, geen ruwe gegevens.</summary>
 public sealed record ShareCard
 {
+    public const string WeatherLabel = "Weer";
+    private const string PlannedRunKind = "Geplande loop";
+
     public required string Kind { get; init; }
+
+    /// <summary>Een loop die nog moet komen heeft hele zinnen in plaats van korte cijfers.</summary>
+    public bool IsPlannedRun => Kind == PlannedRunKind;
 
     public required string Title { get; init; }
 
@@ -22,7 +29,7 @@ public sealed record ShareCard
 
     public string ToText()
     {
-        var facts = string.Join(" · ", Facts.Select(f => $"{f.Label}: {f.Value}"));
+        var facts = string.Join(IsPlannedRun ? "\n" : " · ", Facts.Select(f => $"{f.Label}: {f.Value}"));
         return Subtitle is null ? $"{Title}\n{facts}" : $"{Title} ({Subtitle})\n{facts}";
     }
 
@@ -59,6 +66,32 @@ public sealed record ShareCard
         }
 
         return new ShareCard { Kind = "Route", Title = name, Facts = facts, Route = EncodePlanned(route) };
+    }
+
+    /// <summary>Een loop die nog moet komen, om anderen voor uit te nodigen. Wat de app niet weet, blijft weg.</summary>
+    public static ShareCard ForPlannedRun(RunBriefing briefing)
+    {
+        var (run, plan) = (briefing.Run, briefing.Plan);
+        var weather = briefing.Weather is null ? null
+            : briefing.WeatherFrom is { } from ? $"{briefing.Weather.Describe()} (verwachting van {Dutch.DayMonth(DateOnly.FromDateTime(from.DateTime))}, Open-Meteo.com)"
+            : briefing.Weather.Describe();
+        IEnumerable<(string Label, string? Value)> facts =
+        [
+            ("Start", run.Place),
+            ("Route", briefing.Route is { } route ? $"{briefing.RouteName ?? run.Name}, {Dutch.Kilometers(route.DistanceMeters)}" : null),
+            ("Schema", plan is null ? null : $"{plan.Name}: {plan.Describe()}"),
+            (WeatherLabel, weather),
+            ("Verlichting", briefing.Light?.Summary),
+            ("Kleding", briefing.Clothing?.Summary),
+        ];
+        return new ShareCard
+        {
+            Kind = PlannedRunKind,
+            Title = run.Name,
+            Subtitle = Dutch.DateTime(run.StartsAt),
+            Facts = [.. facts.Where(f => !string.IsNullOrWhiteSpace(f.Value)).Select(f => new ShareFact(f.Label, f.Value!))],
+            Route = briefing.Route is null ? null : EncodePlanned(briefing.Route),
+        };
     }
 
     public static ShareCard ForRecord(PersonalRecord record) => new()

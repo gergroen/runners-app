@@ -25,7 +25,7 @@
         <h2>Weer</h2>
         <label class="check">
             <input type="checkbox" checked="@_settings.ShowWeather" @onchange="SetWeatherAsync" />
-            <span>Weer bij de start tonen<br /><span class="muted small">Temperatuur, wind en neerslag, op de kaart van je route en bij Opnemen. Komt van Open-Meteo. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer.</span></span>
+            <span>Weer bij de start tonen<br /><span class="muted small">Temperatuur, wind en neerslag, op de kaart van je route, bij Opnemen en bij een geplande loop. Komt van Open-Meteo. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer.</span></span>
         </label>
         @Notice(Place.Weather)
     </section>
@@ -48,7 +48,7 @@
     </section>
     <section class="card stack">
         <h2>Alles wissen</h2>
-        <p>Verwijdert alle activiteiten, routes, schema's, bewaarde omgevingen en instellingen van dit apparaat.</p>
+        <p>Verwijdert alle activiteiten, geplande lopen, routes, schema's, bewaarde omgevingen en instellingen van dit apparaat.</p>
         <div class="row"><button class="button danger" type="button" @onclick="ClearAsync">Alles wissen</button></div>
         @Notice(Place.Clear)
     </section>
@@ -127,7 +127,7 @@
 
     private async Task ClearAsync()
     {
-        if (await Device.ConfirmAsync("Alle activiteiten, routes, schema's, bewaarde omgevingen en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
+        if (await Device.ConfirmAsync("Alle activiteiten, geplande lopen, routes, schema's, bewaarde omgevingen en instellingen definitief wissen? Dit kan niet ongedaan worden gemaakt."))
         {
             await RunAsync(Place.Clear, async () =>
             {
@@ -141,7 +141,7 @@
     }
 
     private static string Describe(Backup backup) =>
-        $"{Dutch.Count(backup.Activities.Count, "activiteit", "activiteiten")}, {Dutch.Count(backup.Routes.Count, "route", "routes")} en {Dutch.Count(backup.Plans.Count, "schema", "schema's")}";
+        $"{Dutch.Count(backup.Activities.Count, "activiteit", "activiteiten")}, {(backup.PlannedRuns.Count == 0 ? "" : $"{Dutch.Count(backup.PlannedRuns.Count, "geplande loop", "geplande lopen")}, ")}{Dutch.Count(backup.Routes.Count, "route", "routes")} en {Dutch.Count(backup.Plans.Count, "schema", "schema's")}";
 
     private async Task RunAsync(Place place, Func<Task<string?>> action)
     {

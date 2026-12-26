@@ -6,22 +6,32 @@ using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Core.Sharing;
 
-/// <summary>Tekent een kaartje als vierkante SVG; de browser maakt er een PNG van om te delen.</summary>
+/// <summary>Tekent een kaartje als SVG, vierkant of voor een geplande loop staand; de browser maakt er een PNG van om te delen.</summary>
 public static class ShareImage
 {
     public const int Size = 1080;
     private const int Margin = 80;
-    private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
 
-    public static string Render(ShareCard card)
+    internal const string Background = "#0e3d7e";
+    internal const string Font = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    internal static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
+
+    /// <param name="card">Wat erop komt.</param>
+    /// <param name="map">De kaart achter de route van een geplande loop, zie <see cref="SharePoster.MapOf"/>.</param>
+    public static string Render(ShareCard card, IReadOnlyList<MapPicture>? map = null)
     {
+        if (card.IsPlannedRun)
+        {
+            return SharePoster.Draw(card, map ?? []).ToString(SaveOptions.DisableFormatting);
+        }
+
         var svg = new XElement(
             Svg + "svg",
             new XAttribute("width", Size),
             new XAttribute("height", Size),
             new XAttribute("viewBox", $"0 0 {Size} {Size}"),
-            new XAttribute("font-family", "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"),
-            new XElement(Svg + "rect", new XAttribute("width", Size), new XAttribute("height", Size), new XAttribute("fill", "#0e3d7e")),
+            new XAttribute("font-family", Font),
+            new XElement(Svg + "rect", new XAttribute("width", Size), new XAttribute("height", Size), new XAttribute("fill", Background)),
             Text(card.Kind.ToUpperInvariant(), Margin, 130, 32, "#b6d5f8", 600),
             Text(Shorten(card.Title, 24), Margin, 225, 76, "#ffffff", 700),
             card.Subtitle is null ? null : Text(Shorten(card.Subtitle, 44), Margin, 285, 36, "#cce3fd", 400));
@@ -72,7 +82,7 @@ public static class ShareImage
         return path.ToString();
     }
 
-    private static XElement Text(string text, int x, int y, int size, string color, int weight, string anchor = "start") =>
+    internal static XElement Text(string text, int x, int y, int size, string color, int weight, string anchor = "start") =>
         new(
             Svg + "text",
             new XAttribute("x", x),

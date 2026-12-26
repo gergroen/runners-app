@@ -14,7 +14,7 @@ public static class Pdok
 {
     private const string Paths = "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/collections/wegdeel_hartlijn/items";
     private const string Places = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
-    private const string Towns = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
+    private const string Nearest = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse";
     private const string Heights = "https://service.pdok.nl/rws/ahn/wcs/v1_0";
     private const string Degrees = "http://www.opengis.net/def/crs/EPSG/0/4326";
     private const double MetersPerDegree = 111_195;
@@ -55,7 +55,12 @@ public static class Pdok
     /// <summary>De woonplaats bij een plek.</summary>
     public static string TownUrl(TrackPoint point) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{Towns}?type=woonplaats&rows=1&fl=weergavenaam,centroide_ll,type&lat={point.Latitude:0.###}&lon={point.Longitude:0.###}");
+        $"{Nearest}?type=woonplaats&rows=1&fl=weergavenaam,centroide_ll,type&lat={point.Latitude:0.###}&lon={point.Longitude:0.###}");
+
+    /// <summary>De straat bij een plek, zoals het begin van een route.</summary>
+    public static string StreetUrl(TrackPoint point) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{Nearest}?type=weg&rows=1&fl=weergavenaam,centroide_ll,type&lat={point.Latitude:0.####}&lon={point.Longitude:0.####}");
 
     /// <summary>Hoogtes rond een route, met een meetpunt per 5 meter of minder als het gebied groot is.</summary>
     public static string HeightsUrl(Track track)

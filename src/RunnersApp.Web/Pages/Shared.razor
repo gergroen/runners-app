@@ -16,14 +16,17 @@
                 <p class="muted">@card.Subtitle</p>
             }
         </div>
-        <section class="card">
-            <dl class="tiles">
-                @foreach (var fact in card.Facts)
-                {
-                    <div><dt>@fact.Label</dt><dd>@fact.Value</dd></div>
-                }
-            </dl>
-        </section>
+        @if (card.Facts.Count > 0)
+        {
+            <section class="card">
+                <dl class="@(card.IsPlannedRun ? "facts" : "tiles")">
+                    @foreach (var fact in card.Facts)
+                    {
+                        <div><dt>@fact.Label</dt><dd>@fact.Value</dd></div>
+                    }
+                </dl>
+            </section>
+        }
         @if (_route is not null)
         {
             <RouteMap Track="_route" />

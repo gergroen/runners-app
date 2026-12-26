@@ -2,9 +2,16 @@
 @inject NavigationManager Navigation
 
 <section class="card stack" aria-label="Delen">
-    <h2 tabindex="-1" @ref="_heading">Delen</h2>
-    <p class="muted small">Je deelt alleen wat hieronder staat. De gegevens zitten in de link zelf en komen niet op een server.</p>
-    <p class="notes">@Current.ToText()</p>
+    <h2 tabindex="-1" @ref="_heading">@Heading</h2>
+    <p class="muted small">Je deelt alleen wat hieronder staat@(ShowImage ? ", als afbeelding en als tekst met een link" : ""). De gegevens zitten in de link zelf en komen niet op een server.</p>
+    @if (_preview is not null)
+    {
+        <img class="poster" src="@_preview" width="@SharePoster.Width" height="@SharePoster.Height" alt="@Current.ToText()" />
+    }
+    else
+    {
+        <p class="notes">@Current.ToText()</p>
+    }
     @if (Note is not null)
     {
         <p class="muted small">@Note</p>
@@ -42,7 +49,20 @@
     [Parameter]
     public bool TakeFocus { get; set; }
 
+    [Parameter]
+    public string Heading { get; set; } = "Delen";
+
+    /// <summary>De kaart achter de route van een geplande loop.</summary>
+    [Parameter]
+    public IReadOnlyList<MapPicture> Map { get; set; } = [];
+
+    /// <summary>Laat de afbeelding zelf zien in plaats van de tekst.</summary>
+    [Parameter]
+    public bool ShowImage { get; set; }
+
     private ElementReference _heading;
+    private (ShareCard Card, IReadOnlyList<MapPicture> Map)? _drawn;
+    private string? _preview;
     private bool _withRoute;
     private string? _message;
 
@@ -50,7 +70,19 @@
 
     private string Link => $"{Navigation.BaseUri}delen#{ShareCodec.Encode(Current)}";
 
+    private string Image => ShareImage.Render(Current, Map);
+
     private string ImageName => FileNames.From(Current.Title, "png");
+
+    // Met een kaart erin is de afbeelding groot: alleen opnieuw tekenen als er iets veranderd is.
+    protected override void OnParametersSet()
+    {
+        if (ShowImage && (_drawn is not { } drawn || !ReferenceEquals(drawn.Card, Card) || !ReferenceEquals(drawn.Map, Map)))
+        {
+            _drawn = (Card, Map);
+            _preview = $"data:image/svg+xml;base64,{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Image))}";
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -64,7 +96,7 @@
     {
         try
         {
-            _message = await Device.ShareAsync(Current.Title, Current.ToText(), Link, ShareImage.Render(Current), ImageName) == "unsupported"
+            _message = await Device.ShareAsync(Current.Title, Current.ToText(), Link, Image, ImageName) == "unsupported"
                 ? "Deze browser heeft geen deelmenu. Kopieer de link of bewaar de afbeelding."
                 : null;
         }
@@ -79,5 +111,5 @@
             ? "Tekst en link gekopieerd."
             : "Kopiëren is niet toegestaan in deze browser.";
 
-    private Task DownloadAsync() => Device.DownloadImageAsync(ImageName, ShareImage.Render(Current));
+    private Task DownloadAsync() => Device.DownloadImageAsync(ImageName, Image);
 }

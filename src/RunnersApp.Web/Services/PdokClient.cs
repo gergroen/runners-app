@@ -1,4 +1,5 @@
 using RunnersApp.Core.Routes;
+using RunnersApp.Core.Sharing;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Web.Services;
@@ -33,6 +34,25 @@ public sealed class PdokClient(HttpClient http, MapCache cache)
     /// <exception cref="MapServiceException">De naam is niet op te halen.</exception>
     public async Task<string?> GetTownAsync(TrackPoint point) =>
         Pdok.ReadPlaces(await GetAsync(Pdok.TownUrl(point))) is [var town, ..] ? town.Name.Split(',')[0] : null;
+
+    /// <returns>De straat bij een plek, bijvoorbeeld Sloterweg, Amsterdam.</returns>
+    /// <exception cref="MapServiceException">De naam is niet op te halen.</exception>
+    public async Task<string?> GetStreetAsync(TrackPoint point) =>
+        Pdok.ReadPlaces(await GetAsync(Pdok.StreetUrl(point))) is [var street, ..] ? street.Name : null;
+
+    /// <summary>De kaart zelf, om in een afbeelding te zetten. Mist er een stuk, dan liever geen kaart.</summary>
+    public async Task<IReadOnlyList<MapPicture>> GetPicturesAsync(MapView view)
+    {
+        try
+        {
+            return await Task.WhenAll(view.Tiles().Select(async tile =>
+                new MapPicture(tile, $"data:image/png;base64,{Convert.ToBase64String(await GetAsync(Pdok.MapUrl(tile, aerial: false)))}")));
+        }
+        catch (MapServiceException)
+        {
+            return [];
+        }
+    }
 
     /// <returns>De route met hoogtes, of <c>null</c> als er voor dit gebied geen zijn.</returns>
     public async Task<Track?> AddHeightsAsync(Track track) => ElevationGrid.Read(await GetAsync(Pdok.HeightsUrl(track))).AddTo(track);

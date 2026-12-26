@@ -16,6 +16,8 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 - Een intervalschema op je route zien: waar loop je tempo en waar herstel
 - Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
 - Het weer bij de start: temperatuur, wind en neerslag op de kaart, en de neerslag voor de komende 6 uur
+- Een loop plannen op een dag en tijd, met advies over verlichting en kleding
+- Een geplande loop promoten met een afbeelding: tijdstip, startlocatie, route, schema, weer en advies
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
 
 ### Sporthorloges
@@ -75,11 +77,21 @@ Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt
 
 De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat voor Nederland het model van het KNMI gebruikt. Dat geeft de neerslag per uur, dus fijner is de grafiek niet. De neerslag voor het komende uur op de kaart rekent de app uit de twee uren waar dat in valt ([WeatherForecast.cs](src/RunnersApp.Core/Weather/WeatherForecast.cs)). Het is geen buienradar: een korte bui kan eerder of later vallen. Zonder internet blijft een opgehaalde verwachting nog ongeveer 3 uur bruikbaar, zolang de app open blijft. Open-Meteo is gratis voor niet-commercieel gebruik.
 
+### Loop plannen
+
+Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf geeft de app niet.
+
+- **Verlichting**: de app rekent zelf uit waar de zon staat ([Sun.cs](src/RunnersApp.Core/Planning/Sun.cs)) en kijkt of het tijdens je loop schemerig of donker is. Dat werkt ook zonder internet. Waar lantaarns staan weet hij niet.
+- **Weer**: de verwachting voor de uren dat je loopt, tot ongeveer 13 dagen vooruit. Meer dan 5 dagen vooruit is die nog onzeker.
+- **Kleding**: een advies naar hoe koud het aanvoelt, met regen, wind en zon erbij ([ClothingAdvice.cs](src/RunnersApp.Core/Planning/ClothingAdvice.cs)). De grenzen zijn vuistregels van hardloopmerken en winkels, geen wetenschap. Zonder weer is er geen kledingadvies.
+
+Onder Loop promoten staat een afbeelding met alles wat bekend is, om te delen in een groepsapp of op sociale media. Er hoort een link bij waarmee een ander de route kan bekijken en bewaren. De kaart staat er alleen op als je die hebt aangezet. Het weer op een gedeelde afbeelding verandert niet mee.
+
 ### Privacy
 
 - Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
-- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen. Dat geldt ook voor de link van een groepsloop; daar staat ook in hoe laat je begon.
-- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site, met PDOK (de open kaartdienst van de overheid) en met de weerdienst Open-Meteo. De kaart en het weer staan standaard uit. Zet je de kaart aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen. Zet je het weer aan, dan ziet Open-Meteo je internetadres en waar je start, afgerond op ongeveer een kilometer. Die dienst kan dat volgens zijn voorwaarden tot 90 dagen in logbestanden bewaren.
+- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen. Dat geldt ook voor de link van een groepsloop; daar staat ook in hoe laat je begon. Deel je een geplande loop, dan weet iedereen die de afbeelding of de link ziet waar en wanneer je loopt.
+- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site, met PDOK (de open kaartdienst van de overheid) en met de weerdienst Open-Meteo. De kaart en het weer staan standaard uit. Zet je de kaart aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen. Zet je het weer aan, dan ziet Open-Meteo je internetadres en waar je start, afgerond op ongeveer een kilometer. Voor een geplande loop vraagt de app altijd de hele twee weken op, zodat Open-Meteo niet weet wanneer je loopt. Die dienst kan dat volgens zijn voorwaarden tot 90 dagen in logbestanden bewaren.
 
 ### Beperking
 

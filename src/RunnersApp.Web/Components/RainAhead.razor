@@ -8,9 +8,7 @@
         @if (!isOn)
         {
             <h2>Weer bij de start</h2>
-            <p>Bekijk de temperatuur, de wind en de neerslag voor de komende @LocalWeather.HoursAhead uur.</p>
-            <p class="muted small">De app haalt het weer op bij Open-Meteo, een open weerdienst. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer. Je loopjes en routes blijven op dit apparaat. Uitzetten kan altijd bij Instellingen.</p>
-            <div class="row"><button class="button quiet" type="button" @onclick="TurnOnAsync">Weer tonen</button></div>
+            <WeatherOptIn TurnedOn="ShowAsync">Bekijk de temperatuur, de wind en de neerslag voor de komende @LocalWeather.HoursAhead uur.</WeatherOptIn>
         }
         else
         {
@@ -61,11 +59,7 @@
 
     protected override async Task OnInitializedAsync() => await Weather.ReadSettingAsync();
 
-    private async Task TurnOnAsync()
-    {
-        await Weather.TurnAsync(true);
-        await (Spot is null ? LocateAsync() : LoadAsync());
-    }
+    private Task ShowAsync() => Spot is null ? LocateAsync() : LoadAsync();
 
     private async Task LocateAsync()
     {
