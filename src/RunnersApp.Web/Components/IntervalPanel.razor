@@ -5,7 +5,7 @@
         <div>
             <h2>@step.Block.Kind.Name()</h2>
             <p class="clock">@(Progress.TimeLeft(Active) is { } time ? Dutch.Duration(RoundUp(time)) : Dutch.Meters(Progress.MetersLeft(Meters ?? 0) ?? 0))</p>
-            <p class="muted">@(step.Round > 0 && Progress.Plan.Repeats > 1 ? $"Ronde {step.Round} van {Progress.Plan.Repeats}" : Progress.Plan.Name)</p>
+            <p class="muted">@(Progress.Plan.Place(step) ?? Progress.Plan.Name)</p>
         </div>
         <dl class="tiles">
             @if (step.Block.Pace is { } pace)

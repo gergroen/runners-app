@@ -7,7 +7,7 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 ## Wat kan het
 
 - Lopen opnemen met GPS, importeren van je horloge of zelf invoeren
-- Intervalschema's maken en lopen, met een fluitje bij elke wissel, ook zonder de loop op te nemen
+- Intervalschema's maken en lopen, ook met blokgroepen en series, met een fluitje bij elke wissel, ook zonder de loop op te nemen
 - Met een groep hetzelfde schema en dezelfde route lopen, met het fluitje bij iedereen tegelijk
 - Kaart, tempo per kilometer, hoogtemeters, hartslag en persoonlijke records (1 km tot en met de marathon)
 - Statistieken per week, maand en jaar
@@ -34,7 +34,11 @@ Afstand en tijd berekent de app uit het GPS-spoor, zodat ze kloppen met de kaart
 
 ### Intervalschema's
 
-Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een cooling-down. Een blok duurt een vaste tijd of een vaste afstand en kan een doeltempo hebben. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
+Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een cooling-down. Een blok duurt een vaste tijd of een vaste afstand en kan een doeltempo hebben.
+
+Blokken kun je verdelen over blokgroepen, elk met een eigen aantal herhalingen, en alle groepen samen herhaal je als serie. Zo maak je 3 × (4 × 400 m met 1:00 herstel, dan 3:00 herstel): groep 1 is 4 × de 400 meter met herstel, groep 2 is een blok herstel van 3:00, en het aantal series is 3.
+
+Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
 Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; de lijst onder de kaart noemt ze allemaal.
 

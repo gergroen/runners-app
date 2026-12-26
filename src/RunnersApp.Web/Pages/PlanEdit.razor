@@ -16,39 +16,65 @@
                 <TextField Label="Warming-up" @bind-Value="_warmUp" Check="FieldChecks.OptionalBlockTime" placeholder="geen" />
                 <p class="muted small">Tijden vul je in als mm:ss, bijvoorbeeld 10:00 of 1:30.</p>
             </section>
-            <section class="card stack">
-                <h2>Blokken</h2>
-                <TextField Label="Aantal herhalingen" @bind-Value="_repeats" Check="FieldChecks.Repeats" inputmode="numeric" />
-                @for (var i = 0; i < _blocks.Count; i++)
-                {
-                    var block = _blocks[i];
-                    <fieldset class="pair" @key="block">
-                        <legend>Blok @(i + 1)</legend>
-                        <label class="field">
-                            <span>Soort</span>
-                            <select @bind="block.Kind">
-                                <option value="@BlockKind.Fast">@BlockKind.Fast.Name()</option>
-                                <option value="@BlockKind.Recovery">@BlockKind.Recovery.Name()</option>
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span>Gemeten in</span>
-                            <select @bind="block.Unit" @bind:after="() => ClearOtherUnit(block)">
-                                <option value="@LengthUnit.Time">tijd</option>
-                                <option value="@LengthUnit.Meters">meters</option>
-                            </select>
-                        </label>
-                        <TextField Label="@(block.Unit == LengthUnit.Meters ? "Lengte (m)" : "Lengte (mm:ss)")" @bind-Value="block.Length" Check="t => CheckLength(t, block.Unit)" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" />
-                        <TextField Label="Doeltempo per km" @bind-Value="block.Pace" Check="FieldChecks.Pace" placeholder="geen" />
-                        @if (_blocks.Count > 1)
+            @for (var g = 0; g < _groups.Count; g++)
+            {
+                var group = _groups[g];
+                var title = _groups.Count == 1 ? "Blokken" : $"Blokgroep {g + 1}";
+                <section class="card stack" aria-label="@title" @key="group">
+                    <h2>@title</h2>
+                    <TextField Label="Aantal herhalingen" @bind-Value="group.Repeats" Check="FieldChecks.Repeats" inputmode="numeric" />
+                    @for (var i = 0; i < group.Blocks.Count; i++)
+                    {
+                        var block = group.Blocks[i];
+                        <fieldset class="pair" @key="block">
+                            <legend>Blok @(i + 1)</legend>
+                            <label class="field">
+                                <span>Soort</span>
+                                <select @bind="block.Kind">
+                                    <option value="@BlockKind.Fast">@BlockKind.Fast.Name()</option>
+                                    <option value="@BlockKind.Recovery">@BlockKind.Recovery.Name()</option>
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span>Gemeten in</span>
+                                <select @bind="block.Unit" @bind:after="() => ClearOtherUnit(block)">
+                                    <option value="@LengthUnit.Time">tijd</option>
+                                    <option value="@LengthUnit.Meters">meters</option>
+                                </select>
+                            </label>
+                            <TextField Label="@(block.Unit == LengthUnit.Meters ? "Lengte (m)" : "Lengte (mm:ss)")" @bind-Value="block.Length" Check="t => CheckLength(t, block.Unit)" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" />
+                            <TextField Label="Doeltempo per km" @bind-Value="block.Pace" Check="FieldChecks.Pace" placeholder="geen" />
+                            @if (group.Blocks.Count > 1)
+                            {
+                                <button class="button quiet" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => group.Blocks.Remove(block)">Verwijderen</button>
+                            }
+                        </fieldset>
+                    }
+                    <div class="row">
+                        @if (group.Blocks.Count < IntervalPlan.MaxBlocks)
                         {
-                            <button class="button quiet" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => _blocks.Remove(block)">Verwijderen</button>
+                            <button class="button quiet" type="button" @onclick="() => AddBlock(group)">Blok toevoegen</button>
                         }
-                    </fieldset>
-                }
-                @if (_blocks.Count < IntervalPlan.MaxBlocks)
+                        @if (_groups.Count > 1)
+                        {
+                            <button class="button quiet" type="button" @onclick="() => _groups.Remove(group)">Groep verwijderen</button>
+                        }
+                    </div>
+                </section>
+            }
+            <section class="card stack" aria-label="Blokgroepen">
+                @if (_groups.Count > 1)
                 {
-                    <div class="row"><button class="button quiet" type="button" @onclick="AddBlock">Blok toevoegen</button></div>
+                    <TextField Label="Aantal series" @bind-Value="_series" Check="t => FieldChecks.Series(t, StepsPerSeries)" inputmode="numeric" />
+                    <p class="muted small">Een serie is alle blokgroepen achter elkaar. Voor een pauze tussen de series maak je als laatste een groep met alleen een blok herstel.</p>
+                }
+                else
+                {
+                    <p class="muted small">Met een extra blokgroep loop je na deze blokken andere, met een eigen aantal herhalingen.</p>
+                }
+                @if (_groups.Count < IntervalPlan.MaxGroups)
+                {
+                    <div class="row"><button class="button quiet" type="button" @onclick="AddGroup">Blokgroep toevoegen</button></div>
                 }
             </section>
             <section class="card"><TextField Label="Cooling-down" @bind-Value="_coolDown" Check="FieldChecks.OptionalBlockTime" placeholder="geen" /></section>
@@ -73,13 +99,13 @@
 </div>
 
 @code {
-    private readonly List<BlockInput> _blocks = [];
+    private readonly List<GroupInput> _groups = [];
     private HashSet<string> _otherNames = [];
     private IntervalPlan? _existing;
     private string? _name;
     private string? _warmUp;
     private string? _coolDown;
-    private string? _repeats;
+    private string? _series;
     private string? _error;
     private bool _ready;
     private bool _loaded;
@@ -119,19 +145,27 @@
         _name = plan.Name;
         _warmUp = Text(plan.WarmUp);
         _coolDown = Text(plan.CoolDown);
-        _repeats = plan.Repeats.ToString(CultureInfo.InvariantCulture);
-        _blocks.AddRange(plan.Blocks.Select(b => new BlockInput
+        _series = Text(plan.Groups is null ? 1 : plan.Repeats);
+        _groups.AddRange((plan.Groups ?? [new IntervalGroup(plan.Repeats, plan.Blocks)]).Select(g => new GroupInput
         {
-            Kind = b.Kind,
-            Unit = b.Meters is null ? LengthUnit.Time : LengthUnit.Meters,
-            Length = b.Meters is { } meters ? meters.ToString("0", CultureInfo.InvariantCulture) : Text(b.Duration),
-            Pace = Text(b.Pace),
+            Repeats = Text(g.Repeats),
+            Blocks = [.. g.Blocks.Select(b => new BlockInput
+            {
+                Kind = b.Kind,
+                Unit = b.Meters is null ? LengthUnit.Time : LengthUnit.Meters,
+                Length = b.Meters is { } meters ? meters.ToString("0", CultureInfo.InvariantCulture) : Text(b.Duration),
+                Pace = Text(b.Pace),
+            })],
         }));
         _ready = true;
     }
 
-    private void AddBlock() =>
-        _blocks.Add(new BlockInput { Kind = _blocks[^1].Kind == BlockKind.Fast ? BlockKind.Recovery : BlockKind.Fast });
+    private static void AddBlock(GroupInput group) =>
+        group.Blocks.Add(new BlockInput { Kind = group.Blocks[^1].Kind == BlockKind.Fast ? BlockKind.Recovery : BlockKind.Fast });
+
+    /// <summary>Een kopie van de laatste groep: de volgende lijkt daar meestal op, zoals bij een piramide.</summary>
+    private void AddGroup() =>
+        _groups.Add(new GroupInput { Repeats = _groups[^1].Repeats, Blocks = [.. _groups[^1].Blocks.Select(b => b.Copy())] });
 
     private async Task SaveAsync()
     {
@@ -167,17 +201,27 @@
     }
 
     /// <summary>Het ingevulde schema. Het formulier heeft de velden al nagekeken.</summary>
-    private IntervalPlan Read() => new()
+    private IntervalPlan Read()
     {
-        Id = _existing?.Id ?? Guid.CreateVersion7(),
-        Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
-        WarmUp = Time(_warmUp),
-        Repeats = FieldChecks.TryParseRepeats(_repeats, out var repeats) ? repeats : 1,
-        Blocks = [.. _blocks.Select(b => b.Unit == LengthUnit.Meters
-            ? new IntervalBlock(b.Kind, Meters: Dutch.TryParseNumber(b.Length, out var meters) ? meters : 0, Pace: Time(b.Pace))
-            : new IntervalBlock(b.Kind, Time(b.Length), Pace: Time(b.Pace)))],
-        CoolDown = Time(_coolDown),
-    };
+        var groups = _groups.Select(g => new IntervalGroup(Repeats(g.Repeats), [.. g.Blocks.Select(Block)])).ToList();
+        var plan = new IntervalPlan
+        {
+            Id = _existing?.Id ?? Guid.CreateVersion7(),
+            Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
+            WarmUp = Time(_warmUp),
+            Repeats = Repeats(_series),
+            CoolDown = Time(_coolDown),
+        };
+        return groups is [var only] ? plan with { Repeats = only.Repeats, Blocks = only.Blocks } : plan with { Groups = groups };
+    }
+
+    private static IntervalBlock Block(BlockInput input) => input.Unit == LengthUnit.Meters
+        ? new IntervalBlock(input.Kind, Meters: Dutch.TryParseNumber(input.Length, out var meters) ? meters : 0, Pace: Time(input.Pace))
+        : new IntervalBlock(input.Kind, Time(input.Length), Pace: Time(input.Pace));
+
+    private static int Repeats(string? text) => FieldChecks.TryParseRepeats(text, out var repeats) ? repeats : 1;
+
+    private int StepsPerSeries => _groups.Sum(g => Repeats(g.Repeats) * g.Blocks.Count);
 
     // Twee schema's die al even heetten, mogen dat blijven.
     private string? CheckName(string? name) =>
@@ -199,6 +243,8 @@
 
     private static TimeSpan? Time(string? text) => Dutch.TryParseDuration(text, out var time) ? time : null;
 
+    private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
+
     private static string Text(TimeSpan? time) => time is { } value ? Dutch.Duration(value) : "";
 
     private enum LengthUnit
@@ -207,6 +253,14 @@
         Meters,
     }
 
+    private sealed class GroupInput
+    {
+        public string? Repeats { get; set; }
+
+        public List<BlockInput> Blocks { get; init; } = [];
+    }
+
+    // Geen record: twee blokken met dezelfde inhoud zijn nog steeds twee blokken.
     private sealed class BlockInput
     {
         public BlockKind Kind { get; set; }
@@ -216,5 +270,7 @@
         public string? Length { get; set; }
 
         public string? Pace { get; set; }
+
+        public BlockInput Copy() => (BlockInput)MemberwiseClone();
     }
 }

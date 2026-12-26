@@ -37,7 +37,8 @@ public sealed record RecordingDraft(
 
 public sealed record Backup
 {
-    public const int CurrentVersion = 1;
+    /// <summary>Versie 2 kent intervalschema's met blokgroepen; versie 1 is verder hetzelfde.</summary>
+    public const int CurrentVersion = 2;
 
     public int Version { get; init; } = CurrentVersion;
 

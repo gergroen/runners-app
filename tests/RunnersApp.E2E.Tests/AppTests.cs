@@ -323,6 +323,58 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Block_groups_repeat_on_their_own_and_together_as_a_series()
+    {
+        var one = _page.GetByRole(AriaRole.Region, new() { Name = "Blokgroep 1" });
+        var two = _page.GetByRole(AriaRole.Region, new() { Name = "Blokgroep 2" });
+        var series = _page.GetByLabel("Aantal series");
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByLabel("Warming-up").FillAsync("");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("2");
+        await Expect(series).ToHaveCountAsync(0);
+
+        // De nieuwe groep is een kopie: wat daarin verandert, blijft weg uit de eerste.
+        await ClickAsync("Blokgroep toevoegen");
+        await Expect(two.GetByLabel("Aantal herhalingen")).ToHaveValueAsync("2");
+        await two.GetByLabel("Aantal herhalingen").FillAsync("1");
+        await two.GetByRole(AriaRole.Button, new() { Name = "Blok 1 verwijderen" }).ClickAsync();
+        await two.GetByLabel("Lengte").FillAsync("3:00");
+        await Expect(one.GetByLabel("Lengte")).ToHaveCountAsync(2);
+        await Expect(one.GetByLabel("Lengte").Nth(1)).ToHaveValueAsync("1:30");
+
+        await series.FillAsync("0");
+        await ClickAsync("Bewaren");
+        await Expect(_page.Locator(".problem")).ToHaveTextAsync("Vul een getal in van 1 tot en met 99.");
+        await Expect(series).ToBeFocusedAsync();
+        await series.FillAsync("3");
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByText("3 × (2 × (tempo 1:00, herstel 1:30), herstel 3:00) · totaal 24:00")).ToBeVisibleAsync();
+
+        await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
+        await ClickAsync("Start");
+        await Expect(_page.GetByText("Serie 1 van 3 · groep 1 van 2 · ronde 1 van 2")).ToBeVisibleAsync();
+        for (var i = 0; i < 4; i++)
+        {
+            await ClickAsync("Volgend blok");
+        }
+
+        await Expect(_page.GetByText("Serie 1 van 3 · groep 2 van 2", new() { Exact = true })).ToBeVisibleAsync();
+        await ClickAsync("Volgend blok");
+        await Expect(_page.GetByText("Serie 2 van 3 · groep 1 van 2 · ronde 1 van 2")).ToBeVisibleAsync();
+        await ClickAsync("Pauze");
+        await ClickAsync("Stoppen");
+
+        // Zonder de tweede groep is het weer een gewoon schema.
+        await ClickLinkAsync("Aanpassen");
+        await Expect(series).ToHaveValueAsync("3");
+        await two.GetByRole(AriaRole.Button, new() { Name = "Groep verwijderen" }).ClickAsync();
+        await Expect(series).ToHaveCountAsync(0);
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByText("2 × (tempo 1:00, herstel 1:30) · totaal 5:00")).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task Interval_schedule_plays_as_one_sound_for_a_locked_screen()
     {
         await RecordWhistlesAsync();

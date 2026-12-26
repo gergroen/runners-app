@@ -68,6 +68,14 @@ public static class FieldChecks
     public static bool TryParseRepeats(string? text, out int repeats) =>
         int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out repeats) && repeats is >= 1 and <= IntervalPlan.MaxRepeats;
 
+    /// <summary>Het aantal series van een schema met blokgroepen.</summary>
+    /// <param name="text">Wat de loper invult.</param>
+    /// <param name="steps">Hoeveel blokken er in een serie zitten, met alle herhalingen van de groepen.</param>
+    public static string? Series(string? text, int steps) =>
+        !TryParseRepeats(text, out var series) ? Repeats(text)
+        : series * steps > IntervalPlan.MaxSteps ? $"Samen zijn dit {Dutch.Number(series * steps)} blokken, en meer dan {Dutch.Number(IntervalPlan.MaxSteps)} kan niet. Herhaal minder vaak."
+        : null;
+
     /// <summary>De warming-up of cooling-down; leeg mag.</summary>
     public static string? OptionalBlockTime(string? text) => string.IsNullOrWhiteSpace(text) ? null : BlockTime(text);
 

@@ -63,6 +63,13 @@ public class FieldChecksTests
     public void Repeats_are_a_whole_number(string text, string? problem) => Expect(problem, FieldChecks.Repeats(text));
 
     [Theory]
+    [InlineData("3", 9, null)]
+    [InlineData("0", 9, "van 1 tot en met 99")]
+    [InlineData("10", 200, null)]
+    [InlineData("11", 200, "Samen zijn dit 2.200 blokken")]
+    public void Series_and_groups_together_stay_within_reason(string text, int steps, string? problem) => Expect(problem, FieldChecks.Series(text, steps));
+
+    [Theory]
     [InlineData("0:05", null)]
     [InlineData("5:00:00", null)]
     [InlineData("0:04", "minstens 5 seconden")]

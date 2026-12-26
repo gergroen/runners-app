@@ -24,6 +24,86 @@ public class IntervalTests
         Blocks = [new(BlockKind.Fast, Meters: 400), new(BlockKind.Recovery, Seconds(90))],
     };
 
+    /// <summary>2 series van 2 x (tempo 1:00, herstel 0:30) en dan 3:00 herstel.</summary>
+    private static readonly IntervalPlan Grouped = Plan with
+    {
+        Blocks = [],
+        Groups =
+        [
+            new(2, [new(BlockKind.Fast, Seconds(60)), new(BlockKind.Recovery, Seconds(30))]),
+            new(1, [new(BlockKind.Recovery, Seconds(180))]),
+        ],
+    };
+
+    [Fact]
+    public void Groups_repeat_on_their_own_and_together_as_a_series()
+    {
+        var steps = Grouped.Steps();
+
+        Assert.Equal([600, 60, 30, 60, 30, 180, 60, 30, 60, 30, 180, 300], steps.Select(s => s.Block.Duration!.Value.TotalSeconds));
+        Assert.Equal([0, 1, 1, 2, 2, 1, 1, 1, 2, 2, 1, 0], steps.Select(s => s.Round));
+        Assert.Equal([0, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 0], steps.Select(s => s.Group));
+        Assert.Equal([0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0], steps.Select(s => s.Series));
+        Assert.Equal(Seconds(1_620), Grouped.TotalTime);
+        Assert.True(WhistleTrack.Supports(Grouped));
+        Assert.Equal(steps.Count + 1, WhistleTrack.For(Grouped).Cues.Count);
+    }
+
+    [Fact]
+    public void Runner_sees_where_a_block_is_in_the_plan()
+    {
+        Assert.Equal(
+            [null, "Ronde 1 van 2", "Ronde 1 van 2", "Ronde 2 van 2", "Ronde 2 van 2", null],
+            Plan.Steps().Select(Plan.Place));
+        Assert.Null((Plan with { Repeats = 1 }).Place(Plan.Steps()[1]));
+
+        string?[] series = ["groep 1 van 2 · ronde 1 van 2", "groep 1 van 2 · ronde 1 van 2", "groep 1 van 2 · ronde 2 van 2", "groep 1 van 2 · ronde 2 van 2", "groep 2 van 2"];
+        Assert.Equal(
+            [null, .. series.Select(s => $"Serie 1 van 2 · {s}"), .. series.Select(s => $"Serie 2 van 2 · {s}"), null],
+            Grouped.Steps().Select(Grouped.Place));
+        var once = Grouped with { Repeats = 1 };
+        Assert.Equal("Groep 1 van 2 · ronde 1 van 2", once.Place(once.Steps()[1]));
+    }
+
+    [Fact]
+    public void Groups_are_described_in_one_line()
+    {
+        Assert.Equal("warming-up 10:00 · 2 × (2 × (tempo 1:00, herstel 0:30), herstel 3:00) · cooling-down 5:00", Grouped.Describe());
+        Assert.Equal("warming-up 10:00 · 2 × (tempo 1:00, herstel 0:30) · herstel 3:00 · cooling-down 5:00", (Grouped with { Repeats = 1 }).Describe());
+    }
+
+    [Fact]
+    public void Only_sensible_groups_are_accepted()
+    {
+        var group = Grouped.Groups![0];
+        Assert.True(Grouped.IsValid);
+        Assert.False((Grouped with { Groups = [group] }).IsValid);
+        Assert.False((Grouped with { Groups = [group, null!] }).IsValid);
+        Assert.False((Grouped with { Groups = [group, new(0, group.Blocks)] }).IsValid);
+        Assert.False((Grouped with { Groups = [group, new(1, [])] }).IsValid);
+        Assert.False((Grouped with { Groups = [group, new(1, null!)] }).IsValid);
+        Assert.False((Grouped with { Blocks = Plan.Blocks }).IsValid);
+        Assert.False((Grouped with { Groups = [.. Enumerable.Repeat(group, IntervalPlan.MaxGroups + 1)] }).IsValid);
+
+        // 99 series van 99 rondes: een link van een ander mag de app niet laten vastlopen.
+        Assert.True((Grouped with { Repeats = 1, Groups = [new(99, group.Blocks), new(99, group.Blocks)] }).IsValid);
+        Assert.False((Grouped with { Repeats = 99, Groups = [new(99, group.Blocks), new(99, group.Blocks)] }).IsValid);
+    }
+
+    [Fact]
+    public void Schedules_from_before_groups_still_open_and_groups_survive_saving()
+    {
+        var old = """[{"id":"0193e1a0-0000-7000-8000-000000000000","name":"Baan","warmUp":"00:10:00","repeats":6,"blocks":[{"kind":"Fast","meters":400},{"kind":"Recovery","duration":"00:01:30"}]}]""";
+        var plan = Assert.Single(JsonSerializer.Deserialize(old, RunnersJsonContext.Default.IntervalPlanArray)!);
+        Assert.True(plan.IsValid);
+        Assert.Equal("warming-up 10:00 · 6 × (tempo 400 m, herstel 1:30)", plan.Describe());
+        Assert.Equal(old, JsonSerializer.Serialize([plan], RunnersJsonContext.Default.IntervalPlanArray));
+
+        var restored = Assert.Single(JsonSerializer.Deserialize(JsonSerializer.Serialize([Grouped], RunnersJsonContext.Default.IntervalPlanArray), RunnersJsonContext.Default.IntervalPlanArray)!);
+        Assert.True(restored.IsValid);
+        Assert.Equal(Grouped.Steps(), restored.Steps());
+    }
+
     [Fact]
     public void Plan_becomes_steps_in_running_order()
     {

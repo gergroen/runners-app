@@ -40,6 +40,17 @@ public class GroupRunTests
     }
 
     [Fact]
+    public void Link_carries_block_groups()
+    {
+        var plan = Plan with { Repeats = 2, Blocks = [], Groups = [new(3, Plan.Blocks), new(1, [new(BlockKind.Recovery, TimeSpan.FromMinutes(3))])] };
+
+        Assert.True(ShareCodec.TryDecodeGroup(ShareCodec.EncodeGroup(GroupRun.Create(Start, plan, null, null)), out var group));
+        Assert.Equal(plan.Steps(), group.Plan.Steps());
+        var far = Plan with { Blocks = [], Groups = [new(3, Plan.Blocks), new(1, ByDistance.Blocks)] };
+        Assert.False(ShareCodec.TryDecodeGroup(ShareCodec.EncodeGroup(GroupRun.Create(Start, far, null, null)), out _));
+    }
+
+    [Fact]
     public void Link_is_found_in_a_message()
     {
         var code = ShareCodec.EncodeGroup(GroupRun.Create(Start, Plan, "Rondje plas", route: null));
