@@ -100,7 +100,7 @@ else if (_loaded)
         _track = route is { HasTrack: true } ? await Data.GetTrackAsync(Id) : null;
         (_plan, _layout) = (null, null);
         _plans = await Data.GetPlansAsync();
-        _paces = PaceGuess.From(await Data.GetActivitiesAsync());
+        _paces = await Data.GetPacesAsync();
         _route = route;
 
         // Hoogtes ophalen mag alleen als de kaart aan staat; wat al bewaard is, kan altijd.

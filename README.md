@@ -35,7 +35,7 @@ Afstand en tijd berekent de app uit het GPS-spoor, zodat ze kloppen met de kaart
 
 Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een cooling-down. Een blok duurt een vaste tijd of een vaste afstand en kan een doeltempo hebben. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
-Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met het tempo van je laatste loopjes. Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; de lijst onder de kaart noemt ze allemaal.
+Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; de lijst onder de kaart noemt ze allemaal.
 
 Je kunt een schema ook lopen zonder op te nemen, bijvoorbeeld op de loopband of de baan: zet "Loop ook opnemen" uit. De app gebruikt dan geen GPS en bewaart niets. Een blok op afstand sluit je dan zelf af met Volgend blok.
 

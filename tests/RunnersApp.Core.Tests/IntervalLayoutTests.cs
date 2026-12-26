@@ -1,5 +1,7 @@
+using System.Text.Json;
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Core.Tests;
@@ -77,6 +79,7 @@ public class IntervalLayoutTests
     [Fact]
     public void Pace_comes_from_the_latest_ordinary_runs()
     {
+        Assert.Equal((new TimeSpan(0, 6, 30), new TimeSpan(0, 5, 31)), (PaceGuess.Default.Easy, PaceGuess.Default.Fast));
         Assert.Equal(PaceGuess.Default, PaceGuess.From([]));
         Assert.Equal(PaceGuess.Default, PaceGuess.From([Run(1, 5, ActivityType.Race), Run(2, 4, ActivityType.Interval), Run(3, 9, meters: 500)]));
 
@@ -96,6 +99,16 @@ public class IntervalLayoutTests
             Duration = TimeSpan.FromMinutes(minutesPerKilometer * meters / 1000),
             Type = type,
         };
+    }
+
+    [Fact]
+    public void Chosen_paces_are_stored_and_older_settings_still_open()
+    {
+        var type = RunnersJsonContext.Default.AppSettings;
+        var settings = new AppSettings { ShowMapTiles = true, Paces = new(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(4)) };
+
+        Assert.Equal(settings, JsonSerializer.Deserialize(JsonSerializer.Serialize(settings, type), type));
+        Assert.Equal(new AppSettings { ShowMapTiles = true }, JsonSerializer.Deserialize("""{"showMapTiles":true}""", type));
     }
 
     [Fact]

@@ -36,6 +36,7 @@
     {
         <OfflineAreas />
     }
+    <PaceSettings @ref="_paces" />
     <section class="card stack">
         <h2>Installeren</h2>
         <p>Zet de app op je beginscherm, dan opent hij ook zonder internet als gewone app. iPhone: tik in Safari op Deel en dan op Zet op beginscherm. Android: open het menu van Chrome en kies App installeren.</p>
@@ -52,6 +53,7 @@
     private const long MaxBackupSize = 250 * 1024 * 1024;
 
     private AppSettings _settings = new();
+    private PaceSettings? _paces;
     private bool _persistent;
     private string? _message;
     private string? _error;
@@ -83,8 +85,7 @@
 
     private Task SetTilesAsync(ChangeEventArgs e) => RunAsync(async () =>
     {
-        _settings = _settings with { ShowMapTiles = e.Value is true };
-        await Data.SaveSettingsAsync(_settings);
+        _settings = await Data.UpdateSettingsAsync(s => s with { ShowMapTiles = e.Value is true });
         return null;
     });
 
@@ -97,6 +98,7 @@
                 await Offline.ClearAsync();
                 await Data.ClearAsync();
                 _settings = new AppSettings();
+                await _paces!.LoadAsync();
                 return "Alles is gewist.";
             });
         }

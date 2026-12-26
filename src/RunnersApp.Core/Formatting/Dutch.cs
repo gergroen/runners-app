@@ -85,6 +85,10 @@ public static class Dutch
             CultureInfo.InvariantCulture,
             out value);
 
+    /// <summary>Leest een tempo per kilometer. Buiten 2:00 tot 20:00 is het een tikfout.</summary>
+    public static bool TryParsePace(string? text, out TimeSpan pace) =>
+        TryParseDuration(text, out pace) && pace >= TimeSpan.FromMinutes(2) && pace <= TimeSpan.FromMinutes(20);
+
     /// <summary>Leest <c>u:mm:ss</c>, <c>mm:ss</c> of een heel aantal minuten.</summary>
     public static bool TryParseDuration(string? text, out TimeSpan duration)
     {

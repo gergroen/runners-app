@@ -89,6 +89,15 @@ public class DutchTests
     public void Refuses_other_durations(string? text) => Assert.False(Dutch.TryParseDuration(text, out _));
 
     [Theory]
+    [InlineData("5:31", true)]
+    [InlineData("2:00", true)]
+    [InlineData("20:00", true)]
+    [InlineData("1:59", false)]
+    [InlineData("20:01", false)]
+    [InlineData("", false)]
+    public void Reads_only_paces_a_runner_can_have(string text, bool isPace) => Assert.Equal(isPace, Dutch.TryParsePace(text, out _));
+
+    [Theory]
     [InlineData("10,5", 10.5)]
     [InlineData("10.5", 10.5)]
     public void Reads_both_decimal_signs(string text, double expected)

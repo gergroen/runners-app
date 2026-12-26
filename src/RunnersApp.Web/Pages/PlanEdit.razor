@@ -75,8 +75,6 @@
 
 @code {
     private const string DefaultName = "Interval";
-    private static readonly TimeSpan FastestPace = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan SlowestPace = TimeSpan.FromMinutes(20);
 
     private readonly List<BlockInput> _blocks = [];
     private IntervalPlan? _existing;
@@ -189,7 +187,7 @@
             TimeSpan? pace = null;
             if (!string.IsNullOrWhiteSpace(input.Pace))
             {
-                if (!Dutch.TryParseDuration(input.Pace, out var value) || value < FastestPace || value > SlowestPace)
+                if (!Dutch.TryParsePace(input.Pace, out var value))
                 {
                     _error = $"Blok {number}: vul het doeltempo in als minuten per kilometer, bijvoorbeeld 4:30.";
                     return null;

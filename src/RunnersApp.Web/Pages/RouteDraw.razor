@@ -195,10 +195,9 @@
 
     private async Task EnableMapAsync()
     {
-        _settings = _settings! with { ShowMapTiles = true };
         try
         {
-            await Data.SaveSettingsAsync(_settings);
+            await Data.UpdateSettingsAsync(s => s with { ShowMapTiles = true });
         }
         catch (StorageException e)
         {
@@ -206,6 +205,8 @@
             _error = e.Message;
         }
 
+        // Pas na het bewaren: de kaart leest bij het openen zelf of hij de achtergrond mag tonen.
+        _settings = _settings! with { ShowMapTiles = true };
         StateHasChanged();
         _map?.Show(_plan.Stops.Count == 0 ? await FindFamiliarPlaceAsync() : _plan.Track.Points);
     }

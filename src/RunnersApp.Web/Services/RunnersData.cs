@@ -60,8 +60,17 @@ public sealed class RunnersData(LocalStore store, TimeProvider time)
     public async Task<AppSettings> GetSettingsAsync() =>
         await store.GetAsync(Settings, SettingsKey, Json.AppSettings) ?? new AppSettings();
 
-    public Task SaveSettingsAsync(AppSettings settings) =>
-        store.WriteAsync(StoreChange.Put(Settings, SettingsKey, settings, Json.AppSettings));
+    /// <summary>Verandert een instelling en laat de rest staan, ook als die ergens anders net is aangepast.</summary>
+    public async Task<AppSettings> UpdateSettingsAsync(Func<AppSettings, AppSettings> change)
+    {
+        var settings = change(await GetSettingsAsync());
+        await store.WriteAsync(StoreChange.Put(Settings, SettingsKey, settings, Json.AppSettings));
+        return settings;
+    }
+
+    /// <summary>De tempo's voor blokken zonder doeltempo: zelf ingesteld, of anders de standaard naar de laatste loopjes.</summary>
+    public async Task<PaceGuess> GetPacesAsync() =>
+        (await GetSettingsAsync()).Paces ?? PaceGuess.From(await GetActivitiesAsync());
 
     public async Task<IReadOnlyList<IntervalPlan>> GetPlansAsync() =>
         [.. (await store.GetAsync(Settings, PlansKey, Json.IntervalPlanArray) ?? []).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];

@@ -381,6 +381,55 @@ public sealed partial class AppTests
         await ExpectBlocksAsync(fast: 0, easy: 0);
     }
 
+    [Fact]
+    public async Task Estimated_paces_can_be_changed_and_put_back()
+    {
+        await FakeMapAsync();
+        await OpenAsync("instellingen");
+        var (easy, fast) = (_page.GetByLabel("Rustig per km"), _page.GetByLabel("Tempo per km"));
+        await Expect(easy).ToHaveValueAsync("6:30");
+        await Expect(fast).ToHaveValueAsync("5:31");
+        await easy.FillAsync("4:00");
+        await ClickAsync("Tempo's bewaren");
+        await Expect(_page.GetByText("Heb je ze omgedraaid?")).ToBeVisibleAsync();
+        await easy.FillAsync("hard");
+        await ClickAsync("Tempo's bewaren");
+        await Expect(_page.GetByText("Vul een tempo in als minuten per kilometer")).ToBeVisibleAsync();
+        await easy.FillAsync("5:00");
+        await fast.FillAsync("4:00");
+        await ClickAsync("Tempo's bewaren");
+        await Expect(_page.GetByText("Bewaard.", new() { Exact = true })).ToBeVisibleAsync();
+
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByLabel("Naam").FillAsync("Minuutjes");
+        await _page.GetByLabel("Warming-up").FillAsync("");
+        await _page.GetByLabel("Cooling-down").FillAsync("");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("1:00");
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByText("tempo 1:00, herstel 1:00")).ToBeVisibleAsync();
+
+        // Een andere instelling aanpassen laat de tempo's staan.
+        await OpenAsync("routes/nieuw");
+        await ClickAsync("Kaart aanzetten");
+        await _page.GetByLabel("Of begin met een GPX-bestand").SetInputFilesAsync(GpxFile("Rondje plas", 5_310, withTime: false));
+        await ExpectDrawnAsync(5_310);
+        await ClickAsync("Bewaren");
+        await _page.GetByLabel("Intervalschema op de kaart").SelectOptionAsync("Minuutjes");
+        var blocks = _page.Locator(".block-list li");
+        await Expect(blocks.Nth(0)).ToHaveTextAsync("Tempo 1:00: van 0,00 tot 0,25 km");
+        await Expect(blocks.Nth(1)).ToHaveTextAsync("Herstel 1:00: van 0,25 tot 0,45 km");
+
+        await ClickLinkAsync("Tempo's aanpassen");
+        await Expect(easy).ToHaveValueAsync("5:00");
+        await Expect(fast).ToHaveValueAsync("4:00");
+        await ClickAsync("Standaard gebruiken");
+        await Expect(easy).ToHaveValueAsync("6:30");
+        await ReloadAsync();
+        await Expect(fast).ToHaveValueAsync("5:31");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Standaard gebruiken" })).ToHaveCountAsync(0);
+    }
+
     private static TrackPoint Crossing(double row, double column) =>
         new(PdokFiles.South + (row * PdokFiles.Step), PdokFiles.West + (column * PdokFiles.Step));
 

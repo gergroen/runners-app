@@ -12,6 +12,9 @@ public sealed record AppSettings
 {
     /// <summary>Kaart, paden, hoogtes en plaatsen van PDOK. Staat uit: PDOK ziet anders welk gebied je bekijkt.</summary>
     public bool ShowMapTiles { get; init; }
+
+    /// <summary>Zelf gekozen tempo's voor blokken zonder doeltempo; <c>null</c> is de standaard.</summary>
+    public PaceGuess? Paces { get; init; }
 }
 
 /// <param name="Track">Het spoor tot nu toe; leeg als er alleen een schema loopt.</param>

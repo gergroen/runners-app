@@ -1,0 +1,100 @@
+@* Het tempo waarmee de app blokken op tijd omrekent naar een afstand op de routekaart. *@
+@inject RunnersData Data
+
+<section class="card stack">
+    <h2>Geschat tempo</h2>
+    <p>Op de routekaart schat de app hoe ver je komt in een blok op tijd. Heeft een blok geen doeltempo, dan rekent hij met deze tempo's.</p>
+    @if (_loaded)
+    {
+        <form class="stack" @onsubmit="SaveAsync">
+            <div class="pair">
+                <label class="field"><span>Rustig per km</span><input type="text" @bind="_easy" placeholder="@Dutch.Duration(_standard.Easy)" /></label>
+                <label class="field"><span>Tempo per km</span><input type="text" @bind="_fast" placeholder="@Dutch.Duration(_standard.Fast)" /></label>
+            </div>
+            <p class="muted small">Rustig geldt voor warming-up, herstel en cooling-down. Standaard is het @Dutch.Pace(_standard.Easy) rustig en @Dutch.Pace(_standard.Fast) in tempo@(_standard == PaceGuess.Default ? ". Heb je loopjes in de app, dan volgt de standaard je laatste loopjes." : ", naar je laatste loopjes.")</p>
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            @if (_message is not null)
+            {
+                <p class="message" role="status">@_message</p>
+            }
+            <div class="row">
+                <button class="button" type="submit">Tempo's bewaren</button>
+                @if (_isChosen)
+                {
+                    <button class="button quiet" type="button" @onclick="() => StoreAsync(null)">Standaard gebruiken</button>
+                }
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    private PaceGuess _standard = PaceGuess.Default;
+    private bool _loaded;
+    private bool _isChosen;
+    private string? _easy;
+    private string? _fast;
+    private string? _message;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>Leest opnieuw wat er bewaard is, bijvoorbeeld nadat alles is gewist.</summary>
+    public async Task LoadAsync()
+    {
+        _standard = PaceGuess.From(await Data.GetActivitiesAsync());
+        Show((await Data.GetSettingsAsync()).Paces);
+        (_message, _error, _loaded) = (null, null, true);
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        (_message, _error) = (null, null);
+        if (!TryRead(_easy, _standard.Easy, out var easy) || !TryRead(_fast, _standard.Fast, out var fast))
+        {
+            _error = "Vul een tempo in als minuten per kilometer, bijvoorbeeld 5:30.";
+        }
+        else if (fast > easy)
+        {
+            _error = "Tempo hoort sneller te zijn dan rustig. Heb je ze omgedraaid?";
+        }
+        else
+        {
+            // Niets veranderd: dan blijft de standaard meelopen met je laatste loopjes.
+            var paces = new PaceGuess(easy, fast);
+            await StoreAsync(paces == _standard ? null : paces);
+        }
+    }
+
+    private async Task StoreAsync(PaceGuess? paces)
+    {
+        (_message, _error) = (null, null);
+        try
+        {
+            await Data.UpdateSettingsAsync(s => s with { Paces = paces });
+            Show(paces);
+            _message = paces is null ? "De app gebruikt de standaard." : "Bewaard.";
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private void Show(PaceGuess? chosen)
+    {
+        _isChosen = chosen is not null;
+        (_easy, _fast) = (Dutch.Duration((chosen ?? _standard).Easy), Dutch.Duration((chosen ?? _standard).Fast));
+    }
+
+    /// <summary>Leeg is de standaard.</summary>
+    private static bool TryRead(string? text, TimeSpan standard, out TimeSpan pace)
+    {
+        pace = standard;
+        return string.IsNullOrWhiteSpace(text) || Dutch.TryParsePace(text, out pace);
+    }
+}

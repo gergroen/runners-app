@@ -29,7 +29,10 @@ public sealed record PaceGuess(TimeSpan Easy, TimeSpan Fast)
 
     public TimeSpan For(IntervalBlock block) => block.Pace ?? (block.Kind == BlockKind.Fast ? Fast : Easy);
 
-    private static PaceGuess At(TimeSpan easy) => new(easy, easy * FastPart);
+    private static PaceGuess At(TimeSpan easy) => new(WholeSeconds(easy), WholeSeconds(easy * FastPart));
+
+    // Zoals een tempo op het scherm staat, zodat overnemen wat er staat niets verandert.
+    private static TimeSpan WholeSeconds(TimeSpan pace) => TimeSpan.FromSeconds(Math.Floor(pace.TotalSeconds + 0.001));
 }
 
 /// <summary>Een stuk van de route waarop een blok valt, in meters vanaf het begin van de route.</summary>

@@ -212,7 +212,7 @@
         _type = Session.Intervals is null ? ActivityType.Easy : ActivityType.Interval;
         _plans = await Data.GetPlansAsync();
         await SelectPlanAsync(PlanId);
-        _paces = PaceGuess.From(await Data.GetActivitiesAsync());
+        _paces = await Data.GetPacesAsync();
         _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
         _route = RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
     }
