@@ -16,8 +16,9 @@ public sealed class Device(IJSRuntime js)
     private readonly Lazy<Task<IJSObjectReference>> _module =
         new(() => js.InvokeAsync<IJSObjectReference>("import", "./js/device.js").AsTask());
 
+    /// <summary>Opent het deelmenu, met een afbeelding als die er is.</summary>
     /// <returns><c>shared</c>, <c>cancelled</c> of <c>unsupported</c>.</returns>
-    public async Task<string> ShareAsync(string title, string text, string url, string svg, string fileName) =>
+    public async Task<string> ShareAsync(string title, string text, string url, string? svg = null, string? fileName = null) =>
         await (await _module.Value).InvokeAsync<string>("share", title, text, url, svg, fileName);
 
     public async Task<bool> CopyAsync(string text) => await (await _module.Value).InvokeAsync<bool>("copy", text);
@@ -84,6 +85,13 @@ public sealed class Device(IJSRuntime js)
     /// <returns><c>false</c> als de browser het geluid tegenhoudt.</returns>
     public async Task<bool> PlayTrackAsync(TimeSpan position) =>
         await (await _module.Value).InvokeAsync<bool>("playTrack", position.TotalSeconds);
+
+    /// <summary>
+    /// Laat het geluid de klok volgen, ook als het onderbroken was, en haalt pauzeren en overslaan van het
+    /// vergrendelscherm. Met <c>null</c> is alles weer gewoon.
+    /// </summary>
+    public async Task FollowGroupAsync(DateTimeOffset? startedAt) =>
+        await (await _module.Value).InvokeVoidAsync("followGroup", startedAt?.ToUnixTimeMilliseconds());
 
     public async Task PauseTrackAsync() => await (await _module.Value).InvokeVoidAsync("pauseTrack");
 

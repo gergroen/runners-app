@@ -33,10 +33,10 @@ export async function share(title, text, url, svg, fileName) {
     return 'unsupported';
   }
 
-  const file = new File([await toPng(svg)], fileName, { type: 'image/png' });
-  const withImage = { title, text: `${text}\n${url}`, files: [file] };
+  const files = svg ? [new File([await toPng(svg)], fileName, { type: 'image/png' })] : [];
+  const withImage = { title, text: `${text}\n${url}`, files };
   try {
-    await navigator.share(navigator.canShare?.(withImage) ? withImage : { title, text, url });
+    await navigator.share(svg && navigator.canShare?.(withImage) ? withImage : { title, text, url });
     return 'shared';
   } catch (error) {
     if (error.name === 'AbortError') {
@@ -178,10 +178,15 @@ export async function playSound(samples, sampleRate) {
 
 // Het fluitje voor een telefoon die op slot gaat: een lang geluid met het hele schema erin (WhistleTrack.cs).
 let track = null;
+let trackListener = null;
 
 // Wat de app wil. Doet het geluid iets anders, dan kwam dat van buiten: het vergrendelscherm, een
 // telefoontje of een koptelefoon die wegvalt.
 let trackShouldPlay = false;
+
+// Het moment waarop de groep begon, of null als de loper alleen loopt.
+let groupStart = null;
+let lastCorrection = 0;
 
 async function startTrack() {
   trackShouldPlay = true;
@@ -199,6 +204,33 @@ function playInTap(event) {
   if (track && event.target.closest?.('[data-play-track]')) {
     startTrack();
   }
+}
+
+// In een groep bepaalt de klok waar het geluid is, ook na een telefoontje of terugspoelen op het
+// vergrendelscherm. Zo klinkt het fluitje bij iedereen tegelijk.
+function keepInStep() {
+  if (groupStart === null || !track || track.paused || performance.now() - lastCorrection < 2_000) {
+    return;
+  }
+
+  const place = Math.max(0, (Date.now() - groupStart) / 1_000);
+  if (place < track.duration && Math.abs(track.currentTime - place) > 0.15) {
+    lastCorrection = performance.now();
+    track.currentTime = place;
+  }
+}
+
+export function followGroup(startedAt) {
+  groupStart = startedAt;
+  lastCorrection = 0;
+  setLockScreenButtons();
+}
+
+function setLockScreenButtons() {
+  const inGroup = groupStart !== null;
+  // Zonder eigen afhandeling pauzeert de browser zelf. In een groep doet die knop dus niets.
+  navigator.mediaSession?.setActionHandler('pause', track && inGroup ? () => { } : null);
+  navigator.mediaSession?.setActionHandler('nexttrack', track && !inGroup ? () => trackListener.invokeMethodAsync('OnTrackSkipped') : null);
 }
 
 export function loadTrack(listener, title, header, quiet, sounds, cues, position) {
@@ -228,13 +260,19 @@ export function loadTrack(listener, title, header, quiet, sounds, cues, position
   audio.addEventListener('pause', () => report(false));
   // Anders begint het schema opnieuw als iemand op het vergrendelscherm nog eens op afspelen tikt.
   audio.addEventListener('ended', () => audio === track && unloadTrack());
+  for (const event of ['playing', 'seeked', 'timeupdate']) {
+    audio.addEventListener(event, keepInStep);
+  }
+
   track = audio;
+  trackListener = listener;
   document.addEventListener('click', playInTap, true);
 
   if (navigator.mediaSession) {
     navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Runners App' });
-    navigator.mediaSession.setActionHandler('nexttrack', () => listener.invokeMethodAsync('OnTrackSkipped'));
   }
+
+  setLockScreenButtons();
 }
 
 export async function playTrack(position) {
@@ -259,12 +297,13 @@ export function unloadTrack() {
   const audio = track;
   track = null;
   trackShouldPlay = false;
+  groupStart = null;
   document.removeEventListener('click', playInTap, true);
   if (audio) {
     audio.pause();
     URL.revokeObjectURL(audio.src);
     audio.removeAttribute('src');
     audio.load();
-    navigator.mediaSession?.setActionHandler('nexttrack', null);
+    setLockScreenButtons();
   }
 }

@@ -69,7 +69,7 @@ public sealed record IntervalPlan
     public bool IsValid =>
         Repeats is >= 1 and <= MaxRepeats
         && Blocks is { Count: >= 1 and <= MaxBlocks }
-        && Blocks.All(b => b.IsValid)
+        && Blocks.All(b => b is { IsValid: true })
         && (Edge(BlockKind.WarmUp, WarmUp)?.IsValid ?? true)
         && (Edge(BlockKind.CoolDown, CoolDown)?.IsValid ?? true);
 

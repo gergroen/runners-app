@@ -58,7 +58,7 @@ public sealed record ShareCard
             facts.Add(new("Hoogtemeters", Dutch.Meters(route.ElevationGainMeters)));
         }
 
-        return new ShareCard { Kind = "Route", Title = name, Facts = facts, Route = EncodeLine(route, 2, MaxPlannedPoints) };
+        return new ShareCard { Kind = "Route", Title = name, Facts = facts, Route = EncodePlanned(route) };
     }
 
     public static ShareCard ForRecord(PersonalRecord record) => new()
@@ -85,6 +85,9 @@ public sealed record ShareCard
             new("Tempo", Dutch.Pace(total.Pace)),
         ],
     };
+
+    /// <summary>Een route om te lopen: helemaal, maar zonder tijden en hoogtes.</summary>
+    public static string EncodePlanned(Track route) => EncodeLine(route, 2, MaxPlannedPoints);
 
     /// <summary>Zonder tijden en hoogtes, en zonder de omgeving van start en finish.</summary>
     private static string? EncodeRoute(Track track)

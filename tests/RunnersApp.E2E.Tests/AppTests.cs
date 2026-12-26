@@ -291,6 +291,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await first.GetByLabel("Lengte").FillAsync("400");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await Expect(_page.GetByText("Samen met een groep kan niet met dit schema")).ToBeVisibleAsync();
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
 
@@ -298,6 +299,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(Block("Tempo")).ToBeVisibleAsync();
         await Expect(_page.GetByText("400 m", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(_page.GetByText("Afstand", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Groep uitnodigen" })).ToHaveCountAsync(0);
         await _page.GetByRole(AriaRole.Button, new() { Name = "Volgend blok" }).ClickAsync();
         await Expect(Block("Herstel")).ToBeVisibleAsync();
         await WhistlesAsync(2);
@@ -322,12 +324,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     public async Task Interval_schedule_plays_as_one_sound_for_a_locked_screen()
     {
         await RecordWhistlesAsync();
-        await _page.AddInitScriptAsync("""
-            const create = URL.createObjectURL;
-            URL.createObjectURL = blob => { window.trackBlob = blob; return create.call(URL, blob); };
-            const play = HTMLMediaElement.prototype.play;
-            HTMLMediaElement.prototype.play = function () { window.track = this; return play.call(this); };
-            """);
+        await CaptureTrackAsync(_page);
         await OpenAsync("schemas/nieuw");
         await _page.GetByLabel("Warming-up").FillAsync("0:05");
         await _page.GetByLabel("Cooling-down").FillAsync("");
@@ -426,7 +423,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     /// <summary>Onthoudt elk geluid dat echt is afgespeeld (lengte in seconden, moment van starten) en telt het gebruik van GPS.</summary>
-    private async Task RecordWhistlesAsync() => await _page.AddInitScriptAsync("""
+    private async Task RecordWhistlesAsync(IPage? page = null) => await (page ?? _page).AddInitScriptAsync("""
         window.whistles = [];
         const start = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function (...args) {
@@ -441,7 +438,21 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         };
         """);
 
-    private ILocator Block(string name) => _page.GetByRole(AriaRole.Heading, new() { Name = name, Level = 2, Exact = true });
+    /// <summary>Houdt het lange geluid voor een vergrendeld scherm bij, en wat de knoppen daar doen.</summary>
+    private static async Task CaptureTrackAsync(IPage page) => await page.AddInitScriptAsync("""
+        const create = URL.createObjectURL;
+        URL.createObjectURL = blob => { window.trackBlob = blob; return create.call(URL, blob); };
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () { window.track = this; return play.call(this); };
+        window.lockScreen = {};
+        const setHandler = MediaSession.prototype.setActionHandler;
+        MediaSession.prototype.setActionHandler = function (action, handler) {
+          window.lockScreen[action] = handler;
+          return setHandler.call(this, action, handler);
+        };
+        """);
+
+    private ILocator Block(string name, IPage? page = null) => (page ?? _page).GetByRole(AriaRole.Heading, new() { Name = name, Level = 2, Exact = true });
 
     private async Task<double[][]> WhistlesAsync(int count)
     {

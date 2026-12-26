@@ -56,7 +56,9 @@ public static class Dutch
         string.Create(CultureInfo.InvariantCulture, $"{Days[(int)date.DayOfWeek]} {date.Day} {ShortMonths[date.Month - 1]} {date.Year}");
 
     public static string DateTime(DateTimeOffset time) =>
-        string.Create(CultureInfo.InvariantCulture, $"{Date(DateOnly.FromDateTime(time.DateTime))}, {time.Hour:00}:{time.Minute:00}");
+        string.Create(CultureInfo.InvariantCulture, $"{Date(DateOnly.FromDateTime(time.DateTime))}, {Time(time)}");
+
+    public static string Time(DateTimeOffset time) => string.Create(CultureInfo.InvariantCulture, $"{time.Hour:00}:{time.Minute:00}");
 
     public static string DayMonth(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{date.Day} {ShortMonths[date.Month - 1]}");

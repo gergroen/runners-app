@@ -19,9 +19,24 @@ public sealed class IntervalProgress(IntervalState state)
 
     private readonly IReadOnlyList<IntervalStep> _steps = state.Plan.Steps();
 
+    /// <summary>Looptijd waarop de loper inhaakte; wat het blok daarvoor al liep, telt niet voor zijn tempo.</summary>
+    private TimeSpan _joinedAt;
+
     public IntervalProgress(IntervalPlan plan)
         : this(new IntervalState(plan, 0, TimeSpan.Zero, 0))
     {
+    }
+
+    /// <summary>Haakt in op een schema dat al loopt, zoals dat van een groep. Alleen voor blokken op tijd.</summary>
+    /// <param name="plan">Het schema.</param>
+    /// <param name="position">Hoe lang het schema al loopt.</param>
+    /// <param name="active">Looptijd van deze loper.</param>
+    /// <param name="meters">Afstand van deze loper.</param>
+    public static IntervalProgress At(IntervalPlan plan, TimeSpan position, TimeSpan active, double meters)
+    {
+        var progress = new IntervalProgress(new IntervalState(plan, 0, active - position, meters)) { _joinedAt = active };
+        progress.Advance(active, meters);
+        return progress;
     }
 
     public IntervalState State { get; private set; } = state;
@@ -90,7 +105,7 @@ public sealed class IntervalProgress(IntervalState state)
     /// <summary>Gemiddeld tempo in dit blok; <c>null</c> zolang er te weinig is gelopen om iets te zeggen.</summary>
     public TimeSpan? Pace(TimeSpan active, double meters) =>
         meters - State.StartMeters >= MinPaceMeters
-            ? Paces.PerKilometer(meters - State.StartMeters, active - State.StartedAt)
+            ? Paces.PerKilometer(meters - State.StartMeters, active - Max(State.StartedAt, _joinedAt))
             : null;
 
     private IntervalStep? At(int index) => index < _steps.Count ? _steps[index] : null;

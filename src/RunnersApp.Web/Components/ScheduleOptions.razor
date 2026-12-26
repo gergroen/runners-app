@@ -1,0 +1,25 @@
+@* Hoe je een schema loopt: met of zonder opname, en met het scherm op slot. *@
+<p class="muted small">Bij elke wissel hoor je een fluitje. Een keer lang: tempo. Twee keer kort: rustig aan. Drie keer: klaar. Zet het volume hard genoeg, en op een iPhone de stille modus uit.</p>
+<label class="check">
+    <input type="checkbox" @bind:get="Record" @bind:set="RecordChanged.InvokeAsync" />
+    <span>Loop ook opnemen<br /><span class="muted small">Zet dit uit als je alleen het schema met het fluitje wilt. De app gebruikt dan geen GPS en bewaart niets.@(Plan.TotalTime is null ? " Dit schema heeft blokken op afstand: tik zelf op Volgend blok als je er bent." : "")</span></span>
+</label>
+@if (!Record && WhistleTrack.Supports(Plan))
+{
+    <label class="check">
+        <input type="checkbox" @bind:get="ScreenOff" @bind:set="ScreenOffChanged.InvokeAsync" />
+        <span>Ook met scherm op slot<br /><span class="muted small">Het schema speelt dan als een muzieknummer, zodat je telefoon in je zak kan. Muziek uit een andere app stopt waarschijnlijk.</span></span>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public IntervalPlan Plan { get; set; } = null!;
+
+    [Parameter] public bool Record { get; set; }
+
+    [Parameter] public EventCallback<bool> RecordChanged { get; set; }
+
+    [Parameter] public bool ScreenOff { get; set; }
+
+    [Parameter] public EventCallback<bool> ScreenOffChanged { get; set; }
+}

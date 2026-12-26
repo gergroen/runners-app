@@ -24,6 +24,7 @@ public sealed record AppSettings
 /// <param name="ScheduleOnly">Alleen het schema met fluitje, zonder GPS en zonder activiteit na afloop.</param>
 /// <param name="ScreenOff">Het fluitje speelt als een doorlopend geluid, zodat het scherm op slot mag.</param>
 /// <param name="RouteId">De route die de loper volgt.</param>
+/// <param name="Group">De groep waarmee de loper loopt.</param>
 public sealed record RecordingDraft(
     string Track,
     TimeSpan Active,
@@ -31,7 +32,8 @@ public sealed record RecordingDraft(
     IntervalState? Intervals = null,
     bool ScheduleOnly = false,
     bool ScreenOff = false,
-    Guid? RouteId = null);
+    Guid? RouteId = null,
+    GroupRun? Group = null);
 
 public sealed record Backup
 {
@@ -108,4 +110,5 @@ public sealed record Backup
 [JsonSerializable(typeof(OfflineArea[]))]
 [JsonSerializable(typeof(Backup))]
 [JsonSerializable(typeof(ShareCard))]
+[JsonSerializable(typeof(GroupRun))]
 public sealed partial class RunnersJsonContext : JsonSerializerContext;

@@ -1,0 +1,149 @@
+@page "/meedoen"
+@implements IAsyncDisposable
+@inject RecordingSession Session
+@inject RunnersData Data
+@inject Device Device
+@inject SiteClock Clock
+@inject TimeProvider Time
+@inject NavigationManager Navigation
+
+<PageTitle>@(_group?.Plan.Name ?? "Groepsloop") – Runners App</PageTitle>
+
+<div class="page">
+    @if (_group is { } group)
+    {
+        <div>
+            <p class="muted">Groepsloop, met je gedeeld</p>
+            <h1 tabindex="-1">@group.Plan.Name</h1>
+            <p class="muted">Gestart om @Dutch.Time(group.StartedAt.ToLocalTime())</p>
+        </div>
+        <p>@group.Plan.Describe() · totaal @Dutch.Duration(group.Plan.TotalTime!.Value)</p>
+        @if (_isBusy)
+        {
+            <p class="message">Op dit apparaat staat al een loop open. Rond die eerst af.</p>
+            <p><a class="button" href="opnemen">Naar die loop</a></p>
+        }
+        else if (group.IsOver(Time.GetUtcNow()))
+        {
+            <p class="message">Deze groepsloop is al klaar.</p>
+        }
+        else
+        {
+            <IntervalPanel Progress="IntervalProgress.At(group.Plan, Time.GetUtcNow() - group.StartedAt, TimeSpan.Zero, 0)" Active="TimeSpan.Zero" Meters="null" />
+            <div class="stack">
+                <div class="row"><button class="button big" type="button" data-play-track @onclick="JoinAsync">Meedoen</button></div>
+                <p>Je haakt in bij het blok waar de groep nu is. In een groep kun je niet pauzeren of een blok overslaan; stoppen kan altijd.</p>
+            </div>
+            <section class="card stack">
+                <ScheduleOptions Plan="group.Plan" @bind-Record="_record" @bind-Record:after="PrepareScreenOffAsync" @bind-ScreenOff="_screenOff" @bind-ScreenOff:after="PrepareScreenOffAsync" />
+            </section>
+        }
+        @if (_route is not null)
+        {
+            <section class="stack" aria-label="Route">
+                <h2>@(group.RouteName ?? "Route")</h2>
+                <RouteMap Track="_route" />
+                <p class="muted">@Dutch.Kilometers(_route.DistanceMeters)</p>
+            </section>
+        }
+    }
+    else if (_isLoaded)
+    {
+        <h1 tabindex="-1">Meedoen met een groep</h1>
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
+        }
+        <section class="card">
+            <form class="stack" @onsubmit="OpenPastedAsync">
+                <p>Open de link die je van een groepsgenoot kreeg, of plak het bericht hier.</p>
+                <label class="field"><span>Link</span><input type="text" @bind="_pasted" autocomplete="off" /></label>
+                <p class="muted small">Plakken is handig op een iPhone: een link opent daar in Safari en niet in de app op je beginscherm.</p>
+                <div class="row"><button class="button" type="submit">Openen</button></div>
+            </form>
+        </section>
+    }
+    else
+    {
+        <p class="muted" role="status">De groep wordt opgezocht…</p>
+    }
+</div>
+
+@code {
+    private Timer? _timer;
+    private GroupRun? _group;
+    private Track? _route;
+    private bool _isLoaded;
+    private bool _isBusy;
+    private bool _record = true;
+    private bool _screenOff;
+    private string? _pasted;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        var code = new Uri(Navigation.Uri).Fragment.TrimStart('#');
+        if (ShareCodec.TryDecodeGroup(code, out var group))
+        {
+            await ShowAsync(group);
+        }
+        else if (code.Length > 0)
+        {
+            _error = "Deze link werkt niet: hij is niet volledig of beschadigd. Vraag de afzender om hem opnieuw te delen.";
+        }
+
+        _isLoaded = true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_timer is not null)
+        {
+            await _timer.DisposeAsync();
+        }
+
+        if (!Session.IsActive)
+        {
+            await Device.DisableSoundAsync();
+            await Session.PrepareScreenOffAsync(null);
+        }
+    }
+
+    private async Task OpenPastedAsync()
+    {
+        if (ShareCodec.TryFindGroup(_pasted, out var group))
+        {
+            _error = null;
+            await ShowAsync(group);
+        }
+        else
+        {
+            _error = "Hierin staat geen link van een groepsloop. Kopieer het hele bericht en plak het nog eens.";
+        }
+    }
+
+    private async Task ShowAsync(GroupRun group)
+    {
+        // Alleen kijken: de loop kan in een ander tabblad nog bezig zijn.
+        _isLoaded = false;
+        _isBusy = Session.IsActive || await Data.GetDraftAsync() is not null;
+        if (!_isBusy)
+        {
+            await Device.EnableSoundAsync();
+        }
+
+        var behind = await Clock.GetBehindAsync();
+        _route = group.Route is { } route ? TrackCodec.Decode(route) : null;
+        _group = group.ToLocalClock(behind, Time.GetUtcNow());
+    }
+
+    private Task PrepareScreenOffAsync() =>
+        Session.PrepareScreenOffAsync(_screenOff && !_record && WhistleTrack.Supports(_group!.Plan) ? _group.Plan : null, _group);
+
+    private async Task JoinAsync()
+    {
+        await Session.JoinAsync(_group!, _record);
+        Navigation.NavigateTo("opnemen");
+    }
+}

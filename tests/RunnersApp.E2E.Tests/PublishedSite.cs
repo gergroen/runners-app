@@ -34,6 +34,13 @@ public sealed class PublishedSite : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         _server = builder.Build();
         _server.UsePathBase(BasePath);
+
+        // Net als GitHub Pages de tijd van dit moment; vanzelf is het er een die tot een seconde oud is.
+        _server.Use((context, next) =>
+        {
+            context.Response.Headers.Date = DateTimeOffset.UtcNow.ToString("r");
+            return next(context);
+        });
         var files = new PhysicalFileProvider(root);
         _server.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
         _server.UseStaticFiles(new StaticFileOptions

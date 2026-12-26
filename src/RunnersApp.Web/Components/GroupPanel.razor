@@ -1,0 +1,77 @@
+@* Een lopend schema delen met een groep. Vanaf dan telt de klok, en kan niemand meer pauzeren. *@
+@inject Device Device
+@inject NavigationManager Navigation
+@inject RecordingSession Session
+@inject SiteClock Clock
+
+<section class="card stack" aria-label="Groepsloop">
+    @if (Session.Group is { } group)
+    {
+        <h2>Groepsloop</h2>
+        <p>Gestart om @Dutch.Time(group.StartedAt.ToLocalTime()). Met de link kan iedereen nog aanhaken.</p>
+    }
+    else
+    {
+        <h2>Samen lopen</h2>
+        <p>Stuur je groep een link met het schema@(Session.Route is null ? "" : ", de hele route") en de starttijd. Iedereen hoort het fluitje dan tegelijk. Pauzeren of een blok overslaan kan daarna niet meer.</p>
+    }
+    <div class="row">
+        <button class="button@(Session.Group is null ? "" : " quiet")" type="button" @onclick="InviteAsync">@(Session.Group is null ? "Groep uitnodigen" : "Link nog eens delen")</button>
+    </div>
+    @if (Session is { Group: null, Route: not null })
+    {
+        <p class="muted small">Stuur hem alleen aan mensen die mogen weten waar je loopt, ook waar je begint en eindigt.</p>
+    }
+    @if (_message is not null)
+    {
+        <p class="small" role="status">@_message</p>
+    }
+</section>
+
+@code {
+    private Task<TimeSpan> _behind = Task.FromResult(TimeSpan.Zero);
+    private string? _message;
+
+    // Vooraf, want een browser opent het deelmenu alleen vlak na de tik.
+    protected override void OnInitialized() => _behind = Clock.GetBehindAsync();
+
+    private async Task InviteAsync()
+    {
+        _message = null;
+        var isNew = Session.Group is null;
+
+        // Eerst een groep, dan pas delen: wie de link al heeft, mag niet voor een pauze komen te staan.
+        if (await Session.StartGroupAsync() is not { } group)
+        {
+            return;
+        }
+
+        var startedAt = group.StartedAt + await _behind;
+        var link = $"{Navigation.BaseUri}{ShareCodec.GroupPage}#{ShareCodec.EncodeGroup(group with { StartedAt = startedAt })}";
+        var text = $"Loop mee met {group.Plan.Name}, gestart om {Dutch.Time(group.StartedAt.ToLocalTime())}. Open de link en tik op Meedoen, dan hoor je het fluitje tegelijk met de groep.";
+        var isSent = await ShareAsync(group.Plan.Name, text, link);
+        if (!isSent && isNew)
+        {
+            await Session.CancelGroupAsync();
+        }
+    }
+
+    private async Task<bool> ShareAsync(string title, string text, string link)
+    {
+        try
+        {
+            if (await Device.ShareAsync(title, text, link) is var result and not "unsupported")
+            {
+                return result == "shared";
+            }
+        }
+        catch (JSException)
+        {
+            // De browser weigert het deelmenu, bijvoorbeeld omdat de tik te lang geleden is. Dan via het klembord.
+        }
+
+        var isCopied = await Device.CopyAsync($"{text}\n{link}");
+        _message = isCopied ? "Link gekopieerd. Plak hem in een bericht aan je groep." : "Delen is niet gelukt. Probeer het nog eens.";
+        return isCopied;
+    }
+}

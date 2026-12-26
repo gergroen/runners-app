@@ -2,6 +2,7 @@ using Microsoft.JSInterop;
 using RunnersApp.Core.Activities;
 using RunnersApp.Core.Intervals;
 using RunnersApp.Core.Routes;
+using RunnersApp.Core.Sharing;
 using RunnersApp.Core.Storage;
 using RunnersApp.Core.Tracks;
 
@@ -32,6 +33,15 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     /// <summary>De route om te volgen, als de loper er een koos.</summary>
     public FollowedRoute? Route { get; private set; }
 
+    /// <summary>De groep waarmee de loper loopt. Dan telt de klok: pauzeren en overslaan kan niet.</summary>
+    public GroupRun? Group { get; private set; }
+
+    /// <summary>De loper is met de groepsloop gestopt; de opname moet alleen nog worden bewaard.</summary>
+    public bool HasLeftGroup { get; private set; }
+
+    /// <summary>Kan de loper nu nog een groep uitnodigen?</summary>
+    public bool CanInvite => Group is null && Recorder is { State: RecorderState.Running } && Intervals is { Current: not null } && GroupRun.Supports(Intervals.Plan);
+
     /// <summary>De laatste plek die de GPS doorgaf.</summary>
     public TrackPoint? Position { get; private set; }
 
@@ -60,7 +70,8 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     /// moet voor de tik op Start gebeuren: een browser laat geluid alleen vanuit een tik beginnen.
     /// </summary>
     /// <param name="plan">Het schema, of <c>null</c> om met het scherm aan te lopen.</param>
-    public async Task PrepareScreenOffAsync(IntervalPlan? plan)
+    /// <param name="group">De groep om bij in te haken.</param>
+    public async Task PrepareScreenOffAsync(IntervalPlan? plan, GroupRun? group = null)
     {
         if (IsActive)
         {
@@ -75,7 +86,48 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         else
         {
             await device.LoadTrackAsync(Self, plan.Name, WhistleTrack.For(plan), TimeSpan.Zero);
+            await device.FollowGroupAsync(group?.StartedAt);
         }
+    }
+
+    /// <summary>Haakt in bij een groep die al loopt.</summary>
+    /// <param name="group">De groep, met de starttijd op de klok van dit apparaat.</param>
+    /// <param name="record">Neem de loop ook op.</param>
+    public Task JoinAsync(GroupRun group, bool record)
+    {
+        Group = group;
+        return StartAsync(group.Plan, scheduleOnly: !record, RouteOf(group));
+    }
+
+    /// <summary>Maakt van het lopende schema een groepsloop.</summary>
+    /// <returns>De groep, ook als die er al was; <c>null</c> als het met dit schema niet kan.</returns>
+    public async Task<GroupRun?> StartGroupAsync()
+    {
+        if (CanInvite)
+        {
+            // Gerekend vanaf waar het schema nu is: de loper kan eerder nog hebben gepauzeerd of een blok overgeslagen.
+            await SetGroupAsync(GroupRun.Create(
+                time.GetUtcNow() - Intervals!.Position(ActiveTime), Intervals.Plan, Route?.Name, Route?.Follower.Route));
+        }
+
+        return Group;
+    }
+
+    /// <summary>De uitnodiging is niet verstuurd: de loper loopt gewoon alleen verder.</summary>
+    public Task CancelGroupAsync() => SetGroupAsync(null);
+
+    /// <summary>Stopt met de groepsloop. Daarna is de opname nog te bewaren.</summary>
+    public async Task LeaveGroupAsync()
+    {
+        HasLeftGroup = true;
+        await PauseAsync();
+    }
+
+    /// <summary>Zet het geluid voor het vergrendelscherm weer aan, bijvoorbeeld na een telefoontje.</summary>
+    public async Task ResumeTrackAsync()
+    {
+        await PlayTrackAsync();
+        Changed?.Invoke();
     }
 
     /// <param name="plan">Schema voor een nieuwe opname; bij verdergaan telt het schema dat al loopt.</param>
@@ -92,7 +144,20 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             Route = ScheduleOnly ? null : route;
         }
 
-        Recorder.Start(time.GetUtcNow());
+        var now = time.GetUtcNow();
+        if (Group is not null && Intervals is not null)
+        {
+            // De groep liep door; haak in waar die nu is.
+            Intervals = IntervalProgress.At(Intervals.Plan, now - Group.StartedAt, ActiveTime, Recorder.DistanceMeters);
+            if (IsDone)
+            {
+                await DeleteDraftAsync();
+                Changed?.Invoke();
+                return;
+            }
+        }
+
+        Recorder.Start(now);
         Problem = null;
         ScheduleBlockEnd();
         if (ScreenOff)
@@ -139,7 +204,15 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             return false;
         }
 
+        if (draft is { ScheduleOnly: true, Group: { } over } && over.IsOver(time.GetUtcNow()))
+        {
+            // De groep is klaar en er valt niets te bewaren.
+            await DeleteDraftAsync();
+            return false;
+        }
+
         Recorder = RunRecorder.Restore(TrackCodec.Decode(draft.Track), draft.Active);
+        Group = draft.Group;
         if (draft.Intervals is { } intervals)
         {
             Intervals = new IntervalProgress(intervals);
@@ -147,6 +220,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             if (ScreenOff)
             {
                 await device.LoadTrackAsync(Self, Intervals.Plan.Name, WhistleTrack.For(Intervals.Plan), Intervals.Position(ActiveTime));
+                await device.FollowGroupAsync(Group?.StartedAt);
             }
             else
             {
@@ -154,13 +228,13 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             }
         }
 
-        if (draft.RouteId is { } id)
+        Route = (draft.RouteId is { } id ? await LoadRouteAsync(id) : null) ?? RouteOf(Group);
+        if (Route is not null && !ScheduleOnly)
         {
-            Route = await LoadRouteAsync(id);
             Position = Recorder.PointCount > 0 ? Recorder.Points[^1] : null;
             foreach (var point in Recorder.Points)
             {
-                Route?.Follower.Update(point);
+                Route.Follower.Update(point);
             }
         }
 
@@ -202,7 +276,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     /// <summary>Gaat meteen door naar het volgende blok, bijvoorbeeld na 400 meter op de baan.</summary>
     public async Task SkipBlockAsync()
     {
-        if (Recorder is { State: RecorderState.Running } && Intervals is not null)
+        if (Group is null && Recorder is { State: RecorderState.Running } && Intervals is not null)
         {
             Intervals.Skip(ActiveTime, Recorder.DistanceMeters);
             if (ScreenOff)
@@ -263,6 +337,12 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         {
             await StartAsync();
         }
+        else if (Group is not null)
+        {
+            // Pauzeren kan niet in een groep: alleen het geluid viel weg, het schema loopt door.
+            IsMuted = !playing && Recorder is { State: RecorderState.Running };
+            Changed?.Invoke();
+        }
         else if (!playing && Recorder is { State: RecorderState.Running })
         {
             await PauseAsync();
@@ -280,13 +360,29 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     private async Task ResetAsync()
     {
-        (Recorder, Intervals, Route, Position) = (null, null, null, null);
-        (ScheduleOnly, ScreenOff, Problem, IsMuted) = (false, false, null, false);
+        (Recorder, Intervals, Route, Position, Group) = (null, null, null, null, null);
+        (ScheduleOnly, ScreenOff, Problem, IsMuted, HasLeftGroup) = (false, false, null, false, false);
         ScheduleBlockEnd();
         await device.DisableSoundAsync();
         await device.UnloadTrackAsync();
         Changed?.Invoke();
     }
+
+    private async Task SetGroupAsync(GroupRun? group)
+    {
+        Group = group;
+        if (ScreenOff)
+        {
+            await device.FollowGroupAsync(group?.StartedAt);
+        }
+
+        await SaveDraftAsync();
+        Changed?.Invoke();
+    }
+
+    /// <summary>De route uit een uitnodiging. Die staat niet tussen de bewaarde routes en heeft dus geen nummer.</summary>
+    private static FollowedRoute? RouteOf(GroupRun? group) =>
+        group?.Route is { } line ? new FollowedRoute(Guid.Empty, group.RouteName ?? "Route", new RouteFollower(TrackCodec.Decode(line))) : null;
 
     private async Task AdvanceAsync()
     {
@@ -399,7 +495,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         try
         {
             await data.SaveDraftAsync(new RecordingDraft(
-                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff, Route?.Id));
+                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff, Route?.Id, Group));
         }
         catch (StorageException e)
         {

@@ -9,7 +9,7 @@
 //    connect-src dwingt af wat de app belooft: behalve de kaartdienst PDOK is er geen adres bereikbaar.
 // 3. Werkt de hash van index.html bij in het manifest van de service worker. Zonder deze stap
 //    klopt de integriteitscontrole niet meer en installeert de offline versie nooit.
-// 4. Zet index.html ook neer als 404.html en delen/index.html, zodat rechtstreekse adressen werken.
+// 4. Zet index.html ook neer als 404.html, delen/index.html en meedoen/index.html, zodat rechtstreekse adressen werken.
 
 using System.Security.Cryptography;
 using System.Text;
@@ -92,8 +92,11 @@ foreach (var asset in assets)
 }
 
 File.WriteAllBytes(Path.Combine(site, "404.html"), indexBytes);
-Directory.CreateDirectory(Path.Combine(site, "delen"));
-File.WriteAllBytes(Path.Combine(site, "delen", "index.html"), indexBytes);
+foreach (var page in (string[])["delen", "meedoen"])
+{
+    Directory.CreateDirectory(Path.Combine(site, page));
+    File.WriteAllBytes(Path.Combine(site, page, "index.html"), indexBytes);
+}
 
 var size = Directory.EnumerateFiles(site, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
 Console.WriteLine($"Site klaar voor {basePath}: {assets.Count} bestanden, {size / 1048576.0:0.0} MB, versie {manifest["version"]}.");

@@ -8,6 +8,7 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 
 - Lopen opnemen met GPS, importeren van je horloge of zelf invoeren
 - Intervalschema's maken en lopen, met een fluitje bij elke wissel, ook zonder de loop op te nemen
+- Met een groep hetzelfde schema en dezelfde route lopen, met het fluitje bij iedereen tegelijk
 - Kaart, tempo per kilometer, hoogtemeters, hartslag en persoonlijke records (1 km tot en met de marathon)
 - Statistieken per week, maand en jaar
 - Activiteiten, records en statistieken delen als link of afbeelding
@@ -43,6 +44,16 @@ Zonder opname kan een schema met alleen blokken op tijd ook met het scherm op sl
 
 Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is rustig aan en drie keer is klaar. Het geluid wordt in C# uitgerekend ([Whistle.cs](src/RunnersApp.Core/Intervals/Whistle.cs)), er is geen geluidsbestand. Zet op een iPhone de stille modus uit, anders hoor je het mogelijk niet.
 
+### Samen lopen
+
+Start een schema en tik op Groep uitnodigen. De app maakt een link met het schema, de route die je volgt en het moment waarop je begon. Wie hem opent en op Meedoen tikt, haakt in bij het blok waar de groep dan is. Er komt geen server aan te pas: elke telefoon rekent uit de starttijd zelf uit wanneer het fluitje klinkt ([GroupRun.cs](src/RunnersApp.Core/Sharing/GroupRun.cs)). Internet is alleen nodig om de link te versturen en te openen.
+
+Daarom gelden er een paar regels. Een schema met blokken op afstand kan niet, want die duren voor iedereen anders lang. En in een groep kun je niet pauzeren of een blok overslaan; stoppen kan wel. Valt de app weg, dan haak je met Verder weer in waar de groep dan is.
+
+Telefoons lopen niet allemaal precies gelijk. De app vergelijkt de klok daarom met die van de site ([ClockComparison.cs](src/RunnersApp.Core/Sharing/ClockComparison.cs)) en rekent het verschil weg. In tests in een browser op een computer lagen de fluitjes daarna meestal binnen 0,1 seconde van elkaar, en met een trage verbinding ongeveer een kwart seconde.
+
+Op een iPhone opent een link in Safari en niet in de app op het beginscherm. Plak hem dan in de app, bij Opnemen onder Meedoen met een groep. Een groepsloop zonder opname kan ook met het scherm op slot. De route gaat alleen mee als de starter de loop opneemt.
+
 ### Routes
 
 Tik op de kaart waar je langs wilt; de app zoekt een weg over paden en straten en telt de afstand. Voetpaden gaan voor, dan fietspaden en onverharde paden, dan straten en pas als laatste doorgaande wegen. Een klein stukje om mag daarvoor, een grote omweg niet. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
@@ -56,7 +67,7 @@ Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het 
 ### Privacy
 
 - Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
-- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen.
+- Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen. Dat geldt ook voor de link van een groepsloop; daar staat ook in hoe laat je begon.
 - Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site en met PDOK, de open kaartdienst van de overheid. De kaart staat standaard uit. Zet je hem aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen.
 
 ### Beperking
