@@ -100,16 +100,24 @@
             @Tools
         </div>
     </div>
-    @if (_tiles)
+    @if (_tiles || WeatherAt is not null)
     {
-        <figcaption class="row between muted small">
-            <span>Kaart: © Kadaster / PDOK (CC BY 4.0)</span>
-            <button class="link" type="button" aria-pressed="@(_aerial ? "true" : "false")" @onclick="() => _aerial = !_aerial">Luchtfoto @(_aerial ? "uit" : "aan")</button>
+        <figcaption class="credits muted small">
+            <div>
+                @if (_tiles)
+                {
+                    <p>Kaart: © Kadaster / PDOK (CC BY 4.0)</p>
+                }
+                @if (WeatherAt is not null)
+                {
+                    <WeatherCredit Place="WeatherAt" />
+                }
+            </div>
+            @if (_tiles)
+            {
+                <button class="link" type="button" aria-pressed="@(_aerial ? "true" : "false")" @onclick="() => _aerial = !_aerial">Luchtfoto @(_aerial ? "uit" : "aan")</button>
+            }
         </figcaption>
-    }
-    @if (WeatherAt is not null)
-    {
-        <WeatherCredit Place="WeatherAt" />
     }
     @if (_problem is not null)
     {

@@ -89,6 +89,29 @@ public class DutchTests
     public void Refuses_other_durations(string? text) => Assert.False(Dutch.TryParseDuration(text, out _));
 
     [Theory]
+    [InlineData("10", "10:00")]
+    [InlineData("1.30", "1:30")]
+    [InlineData(" 1,30 ", "1:30")]
+    [InlineData("1.30.00", "1:30:00")]
+    [InlineData("90", "1:30:00")]
+    [InlineData("4:59", "4:59")]
+    [InlineData("1,5", "1,5")]
+    [InlineData("1.75", "1.75")]
+    [InlineData("0", "0")]
+    [InlineData("vijf", "vijf")]
+    [InlineData("", "")]
+    [InlineData(null, null)]
+    public void Completes_a_time_typed_without_a_colon(string? typed, string? expected) => Assert.Equal(expected, Dutch.CompleteDuration(typed));
+
+    [Fact]
+    public void List_dates_leave_out_this_year()
+    {
+        var today = new DateOnly(2026, 12, 26);
+        Assert.Equal("vr 25 dec", Dutch.Date(new DateOnly(2026, 12, 25), today));
+        Assert.Equal("vr 1 jan 2027", Dutch.Date(new DateOnly(2027, 1, 1), today));
+    }
+
+    [Theory]
     [InlineData("5:31", true)]
     [InlineData("2:00", true)]
     [InlineData("20:00", true)]

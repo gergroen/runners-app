@@ -18,6 +18,22 @@ public class FieldChecksTests
     public void Start_is_a_moment_that_has_been(string? text, string? problem) => Expect(problem, FieldChecks.Start(text, Now));
 
     [Theory]
+    [InlineData("2026-12-26T13:30", "1:00:00", null)]
+    [InlineData("2026-12-26T13:30", "1:00:01", "Een loop van 1:00:01 die toen begon, is nog niet klaar")]
+    [InlineData("2026-12-26T14:29", "", null)]
+    [InlineData("2026-12-26T14:29", "lang", null)]
+    [InlineData("2026-12-26T14:31", "0:10", "Dit moment moet nog komen")]
+    public void Entered_run_is_already_over(string start, string duration, string? problem) => Expect(problem, FieldChecks.Start(start, duration, Now));
+
+    [Theory]
+    [InlineData("Rondje plas", null)]
+    [InlineData(" ", null)]
+    [InlineData(null, null)]
+    [InlineData(" rondje BOS ", "bezet")]
+    public void Name_is_still_free(string? name, string? problem) =>
+        Expect(problem, FieldChecks.Name(name, new HashSet<string>(["Rondje bos"], StringComparer.OrdinalIgnoreCase), "bezet"));
+
+    [Theory]
     [InlineData("10,5", null)]
     [InlineData("0,1", null)]
     [InlineData("1000", null)]

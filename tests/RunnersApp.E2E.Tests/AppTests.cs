@@ -95,6 +95,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     {
         await OpenAsync();
         await ImportRunAsync();
+        await UnfoldAsync("Delen");
         await _page.GetByLabel("Route meesturen").CheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Link kopiëren" }).ClickAsync();
         await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
@@ -119,6 +120,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await OpenAsync();
         await ImportRunAsync();
 
+        await UnfoldAsync("Delen");
         var download = await _page.RunAndWaitForDownloadAsync(() =>
             _page.GetByRole(AriaRole.Button, new() { Name = "Afbeelding bewaren" }).ClickAsync());
 
@@ -167,11 +169,12 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByText("Klik op het tandwiel")).ToBeVisibleAsync();
         await _page.GetByLabel("Bestanden").SetInputFilesAsync(ZipFile("123.zip", WatchFiles.Zip(("123_ACTIVITY.fit", WatchFiles.Fit(WatchRun(5_200))))));
         await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Avondloop");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
 
         await Expect(Heading("Avondloop")).ToBeVisibleAsync();
         await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Avondloop" })).ToBeVisibleAsync();
         await Expect(_page.GetByText("151", new() { Exact = true })).ToBeVisibleAsync();
+        await UnfoldAsync("Per kilometer");
         await Expect(_page.GetByText("5:00 /km").First).ToBeVisibleAsync();
     }
 
@@ -242,14 +245,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         var first = _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" });
         await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
         await first.GetByLabel("Lengte").FillAsync("0:05");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
         await Expect(first.GetByText("Vul meters in, van 50 tot 50.000.")).ToBeVisibleAsync();
         await Expect(first.GetByLabel("Lengte")).ToBeFocusedAsync();
         await first.GetByLabel("Gemeten in").SelectOptionAsync("tijd");
-        await Expect(first.Locator(".problem")).ToHaveCountAsync(0);
+        await Expect(first.Locator(".problem:visible")).ToHaveCountAsync(0);
         await first.GetByLabel("Doeltempo").FillAsync("4:30");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
 
         await Expect(_page.GetByText("tempo 0:05 op 4:30 /km, herstel 0:05 · totaal 0:10")).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
@@ -292,7 +295,8 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
         await first.GetByLabel("Lengte").FillAsync("400");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
+        await UnfoldAsync("Samen lopen");
         await Expect(_page.GetByText("Samen met een groep kan niet met dit schema")).ToBeVisibleAsync();
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
@@ -349,6 +353,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(series).ToBeFocusedAsync();
         await series.FillAsync("3");
         await ClickAsync("Bewaren");
+        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
         await Expect(_page.GetByText("3 × (2 × (tempo 1:00, herstel 1:30), herstel 3:00) · totaal 24:00")).ToBeVisibleAsync();
 
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
@@ -371,6 +376,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await two.GetByRole(AriaRole.Button, new() { Name = "Groep verwijderen" }).ClickAsync();
         await Expect(series).ToHaveCountAsync(0);
         await ClickAsync("Bewaren");
+        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
         await Expect(_page.GetByText("2 × (tempo 1:00, herstel 1:30) · totaal 5:00")).ToBeVisibleAsync();
     }
 
@@ -385,7 +391,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" }).GetByLabel("Lengte").FillAsync("0:20");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
         await Expect(_page.GetByLabel("Ook met scherm op slot")).ToHaveCountAsync(0);
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
         await _page.GetByLabel("Ook met scherm op slot").CheckAsync();
@@ -446,12 +452,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await OpenAsync();
         await ImportRunAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Instellingen" }).ClickAsync();
+        await UnfoldAsync("Back-up");
         var download = await _page.RunAndWaitForDownloadAsync(() =>
             _page.GetByRole(AriaRole.Button, new() { Name = "Back-up downloaden" }).ClickAsync());
         var file = (await download.PathAsync())!;
         Assert.Single(Backup.Parse(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).Activities);
 
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await UnfoldAsync("Alles wissen");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Alles wissen" }).ClickAsync();
         await Expect(_page.GetByText("Alles is gewist.")).ToBeVisibleAsync();
 
@@ -467,16 +475,20 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     {
         await OpenAsync("activiteiten/nieuw");
         var (start, distance, time) = (_page.GetByLabel("Datum en tijd"), _page.GetByLabel("Afstand (km)"), _page.GetByLabel("Tijd (u:mm:ss of mm:ss)"));
-        var problems = _page.Locator(".problem");
+        var problems = _page.Locator(".problem:visible");
+        await start.FillAsync("2026-01-02T08:00");
         await ClickAsync("Bewaren");
         await Expect(problems).ToHaveTextAsync(["Vul de afstand in kilometers in, bijvoorbeeld 10,5.", "Vul de tijd in als u:mm:ss of mm:ss, bijvoorbeeld 52:30."]);
         await Expect(distance).ToBeFocusedAsync();
         await Expect(distance).ToHaveAttributeAsync("aria-invalid", "true");
         await Expect(distance).ToHaveAccessibleDescriptionAsync("Vul de afstand in kilometers in, bijvoorbeeld 10,5.");
 
-        // Een melding verdwijnt tijdens het typen, zodra het klopt.
-        await distance.PressSequentiallyAsync("15");
+        // Een melding verdwijnt tijdens het typen, zodra het klopt. De rest blijft staan waar het staat.
+        var save = _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" });
+        var before = await save.BoundingBoxAsync();
+        await distance.PressSequentiallyAsync("15", new() { Delay = 200 });
         await Expect(problems).ToHaveCountAsync(1);
+        Assert.Equal(before!.Y, (await save.BoundingBoxAsync())!.Y);
         await time.FillAsync("1:30");
         await Expect(problems).ToHaveTextAsync("Dat is 0:06 /km, en zo snel loopt niemand. Bedoel je 1:30:00?");
 
@@ -487,8 +499,12 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await distance.FillAsync("15");
         await distance.BlurAsync();
         await Expect(problems).ToHaveCountAsync(1);
-        await time.FillAsync("1:30:00");
+
+        // Op het cijferbord van een telefoon zit geen dubbele punt.
+        await time.FillAsync("1.30.00");
+        await time.BlurAsync();
         await Expect(problems).ToHaveCountAsync(0);
+        await Expect(time).ToHaveValueAsync("1:30:00");
 
         await start.FillAsync("2150-01-01T10:00");
         await ClickAsync("Bewaren");
@@ -514,6 +530,33 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByLabel("Naam").FillAsync("");
         await ClickAsync("Bewaren");
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval 2", new() { Exact = true })).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task Schedule_form_sums_up_and_asks_before_leaving()
+    {
+        await OpenAsync("schemas/nieuw");
+        await Expect(_page.GetByText("Je loopt: warming-up 10:00 · 6 × (tempo 1:00, herstel 1:30) · cooling-down 5:00 · totaal 30:00")).ToBeVisibleAsync();
+        await _page.GetByLabel("Warming-up").FillAsync("8");
+        await _page.GetByLabel("Cooling-down").FillAsync("2,30");
+        await _page.GetByLabel("Aantal herhalingen").FillAsync("4");
+        await _page.GetByLabel("Aantal herhalingen").BlurAsync();
+        await Expect(_page.GetByLabel("Warming-up")).ToHaveValueAsync("8:00");
+        await Expect(_page.GetByText("Je loopt: warming-up 8:00 · 4 × (tempo 1:00, herstel 1:30) · cooling-down 2:30 · totaal 20:30")).ToBeVisibleAsync();
+
+        // Een tik ernaast, op de balk onderaan, mag het schema niet kosten.
+        var questions = new List<string>();
+        _page.Dialog += (_, dialog) =>
+        {
+            questions.Add(dialog.Message);
+            _ = questions.Count == 1 ? dialog.DismissAsync() : dialog.AcceptAsync();
+        };
+        var tab = _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Routes" });
+        await tab.ClickAsync();
+        await Expect(_page.GetByLabel("Warming-up")).ToHaveValueAsync("8:00");
+        await tab.ClickAsync();
+        await Expect(Heading("Routes")).ToBeVisibleAsync();
+        Assert.Equal(["Je schema is nog niet bewaard. Toch weggaan?", "Je schema is nog niet bewaard. Toch weggaan?"], questions);
     }
 
     [Fact]
@@ -570,6 +613,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         return whistles;
     }
 
+    /// <summary>Opent een blok dat dicht begint.</summary>
+    private async Task UnfoldAsync(string title, IPage? page = null)
+    {
+        var summary = (page ?? _page).Locator("summary").Filter(new() { HasText = title });
+        await summary.ClickAsync();
+        await Expect(summary.Locator("..")).ToHaveAttributeAsync("open", "");
+    }
+
     private ILocator Heading(string name) => _page.GetByRole(AriaRole.Heading, new() { Name = name, Level = 1 });
 
     private async Task OpenAsync(string path = "")
@@ -609,7 +660,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     {
         await _page.GetByRole(AriaRole.Link, new() { Name = "Importeren" }).ClickAsync();
         await _page.GetByLabel("Bestanden").SetInputFilesAsync(GpxFile("Kerstloop", 5_200));
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
         await Expect(Heading("Kerstloop")).ToBeVisibleAsync();
     }
 
@@ -620,7 +671,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByLabel("Naam").FillAsync(title);
         await _page.GetByLabel("Afstand (km)").FillAsync(distance);
         await _page.GetByLabel("Tijd (u:mm:ss of mm:ss)").FillAsync(duration);
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
+        await ClickAsync("Bewaren");
         await Expect(Heading(title)).ToBeVisibleAsync();
     }
 

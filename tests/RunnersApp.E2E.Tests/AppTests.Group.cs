@@ -25,13 +25,14 @@ public sealed partial class AppTests
         await ClickAsync("Bewaren");
         await _page.GetByLabel("Intervalschema op de kaart").SelectOptionAsync("Samen snel");
         await ClickLinkAsync("Route lopen");
+        await UnfoldAsync("Samen lopen");
         await Expect(_page.GetByText("Nodig die uit zodra je gestart bent.")).ToBeVisibleAsync();
 
         // Starten kan altijd meteen, hoe lang de keuzes en de kaart ook zijn.
         await Expect(Button("Start")).ToBeInViewportAsync(new() { Ratio = 1 });
         await ClickAsync("Start");
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeInViewportAsync();
-        await _page.GetByText("Samen lopen met een groep").ClickAsync();
+        await UnfoldAsync("Samen lopen met een groep");
 
         // Wie het deelmenu sluit zonder te delen, loopt gewoon alleen verder.
         await _page.EvaluateAsync("window.closeShareMenu = true");
@@ -147,6 +148,7 @@ public sealed partial class AppTests
         await page.GetByRole(AriaRole.Button, new() { Name = "Stoppen" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Start" })).ToBeVisibleAsync();
         await page.WaitForFunctionAsync("() => !track.hasAttribute('src') && !lockScreen.pause && !lockScreen.nexttrack");
+        await UnfoldAsync("Samen lopen", page);
         await page.GetByRole(AriaRole.Link, new() { Name = "Meedoen met een groep" }).ClickAsync();
         var over = GroupRun.Create(DateTimeOffset.UtcNow.AddHours(-1), new() { Id = Guid.Empty, Name = "Gisteren", Repeats = 1, Blocks = [new(BlockKind.Fast, TimeSpan.FromMinutes(1))] }, null, null);
         await page.GetByLabel("Link").FillAsync($"{site.Url}meedoen#{ShareCodec.EncodeGroup(over)}");

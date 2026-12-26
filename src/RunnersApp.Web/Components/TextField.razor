@@ -1,23 +1,18 @@
 @* Een invoerveld dat zelf zegt wat eraan schort, zodra de loper het heeft ingevuld. Hoort in een CheckedForm. *@
 @inherits InputBase<string?>
 
-<div class="field">
+<div class="field @(Inline ? "inline" : null)">
     <label for="@_id">@Label</label>
-    <input @attributes="AdditionalAttributes" id="@_id" type="@Type" class="@CssClass" value="@CurrentValue" autocomplete="off"
-           aria-describedby="@(_shown is null ? null : ProblemId)" @onchange="e => CurrentValue = e.Value as string" @oninput="Correct" />
+    <input @attributes="AdditionalAttributes" id="@_id" type="@Type" class="@CssClass" autocomplete="off" inputmode="@InputMode"
+           aria-describedby="@(_shown is null || IsOutdated ? null : ProblemId)" @bind:get="CurrentValue" @bind:set="Enter" @oninput="Correct" />
     @if (_shown is not null)
     {
-        <p class="problem" id="@ProblemId">@_shown</p>
+        <p class="problem @(IsOutdated ? "outdated" : null)" id="@ProblemId">@_shown</p>
     }
 </div>
 
 @code {
-    /// <summary>
-    /// Een melding schuift de rest van het formulier op. Komt hij meteen, dan schuift Bewaren weg onder de vinger die er net op drukt,
-    /// en gaat die tik verloren.
-    /// </summary>
-    private static readonly TimeSpan ShowAfter = TimeSpan.FromMilliseconds(250);
-
+    private readonly Lull _lull = new();
     private readonly string _id = $"veld-{Guid.NewGuid():N}";
     private ValidationMessageStore _messages = null!;
     private string? _problem;
@@ -28,10 +23,24 @@
 
     [Parameter] public string Type { get; set; } = "text";
 
+    /// <summary>Een tijd of tempo: met het cijferbord van de telefoon, en 1.30 mag ook.</summary>
+    [Parameter] public bool IsTime { get; set; }
+
+    /// <summary>Welk toetsenbord een telefoon laat zien.</summary>
+    [Parameter] public string? Keyboard { get; set; }
+
+    /// <summary>Zet een kort veld naast zijn naam in plaats van eronder.</summary>
+    [Parameter] public bool Inline { get; set; }
+
     /// <summary>Zegt wat er schort aan de waarde, of <c>null</c> als die klopt.</summary>
     [Parameter] public Func<string?, string?>? Check { get; set; }
 
+    private string? InputMode => IsTime ? "decimal" : Keyboard;
+
     private string ProblemId => $"{_id}-fout";
+
+    /// <summary>De melding geldt niet meer. Hij is dan weg, maar zijn ruimte blijft tot het bewaren, zodat er niets verspringt.</summary>
+    private bool IsOutdated => _shown != _problem;
 
     protected override void OnInitialized()
     {
@@ -55,6 +64,8 @@
         _messages.Clear();
         base.Dispose(disposing);
     }
+
+    private void Enter(string? text) => CurrentValue = IsTime ? Dutch.CompleteDuration(text) : text;
 
     // Pas klagen als de loper klaar is met typen, maar de melding meteen weghalen als het klopt.
     private void Correct(ChangeEventArgs e)
@@ -91,7 +102,7 @@
     private void Validate()
     {
         _isChecked = true;
-        var problem = Check?.Invoke(CurrentValue);
+        var problem = Check?.Invoke(IsTime ? Dutch.CompleteDuration(CurrentValue) : CurrentValue);
         if (problem == _problem)
         {
             return;
@@ -110,8 +121,10 @@
 
     private async Task ShowSoonAsync()
     {
-        await Task.Delay(ShowAfter);
-        _shown = _problem;
-        StateHasChanged();
+        if (await _lull.WaitAsync() && _problem is not null)
+        {
+            _shown = _problem;
+            StateHasChanged();
+        }
     }
 }

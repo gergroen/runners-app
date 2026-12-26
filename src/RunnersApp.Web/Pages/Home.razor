@@ -34,19 +34,21 @@
     @if (_planned.Count > 0)
     {
         <section class="stack">
-            <h2>Gepland</h2>
+            <div class="row between">
+                <h2>Gepland</h2>
+                <a href="gepland">Alle geplande lopen</a>
+            </div>
             @if (_coming.Count > 0)
             {
-                <PlannedRunList Runs="_coming.Take(3)" Today="Data.Today" />
+                <PlannedRunList Runs="_coming.Take(2)" Today="Data.Today" />
             }
-            <p><a href="gepland">Alle geplande lopen</a></p>
         </section>
     }
     @if (_activities is { Count: > 0 })
     {
         <section class="stack">
             <h2>Laatste activiteiten</h2>
-            <ActivityList Activities="_activities.Take(5)" />
+            <ActivityList Activities="_activities.Take(3)" Today="Data.Today" />
         </section>
     }
 </div>

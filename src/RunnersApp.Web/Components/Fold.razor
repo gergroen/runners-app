@@ -1,0 +1,54 @@
+@* Een blok dat dicht begint. De kop zegt al wat erin staat, zodat openen vaak niet hoeft. *@
+<details class="card fold @Class" open="@_isOpen">
+    <summary @ref="_summary" @onclick="ToggleAsync" @onclick:preventDefault>
+        <h2>@Title</h2>
+        @if (!string.IsNullOrEmpty(Summary))
+        {
+            <span>@Summary</span>
+        }
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+    </summary>
+    @if (_isOpen)
+    {
+        <div class="stack">@ChildContent</div>
+    }
+</details>
+
+@code {
+    private ElementReference _summary;
+    private bool _isOpen;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>Het belangrijkste van de inhoud in een regel.</summary>
+    [Parameter] public string? Summary { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Of het blok open begint; daarna beslist de loper.</summary>
+    [Parameter] public bool StartsOpen { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>De loper opent het blok: het moment om iets op te halen dat nog ontbreekt.</summary>
+    [Parameter] public EventCallback Opened { get; set; }
+
+    protected override void OnInitialized() => _isOpen = StartsOpen;
+
+    /// <summary>Opent het blok en brengt het in beeld.</summary>
+    public async Task ShowAsync()
+    {
+        _isOpen = true;
+        StateHasChanged();
+        await _summary.FocusAsync();
+    }
+
+    private async Task ToggleAsync()
+    {
+        _isOpen = !_isOpen;
+        if (_isOpen)
+        {
+            await Opened.InvokeAsync();
+        }
+    }
+}

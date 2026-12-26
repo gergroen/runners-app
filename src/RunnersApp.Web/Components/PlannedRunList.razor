@@ -5,7 +5,7 @@
             <a class="item" href="gepland/@run.Id">
                 <strong>@run.Name</strong>
                 <strong>@Dutch.Time(run.StartsAt)</strong>
-                <span class="muted small">@Dutch.Date(Day(run))</span>
+                <span class="muted small">@Dutch.Date(Day(run), Today)</span>
                 <span class="muted small">@Dutch.DaysAway(Day(run), Today)</span>
             </a>
         </li>

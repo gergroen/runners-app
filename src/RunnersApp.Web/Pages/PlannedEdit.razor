@@ -13,6 +13,7 @@
     @if (_ready)
     {
         <CheckedForm Class="card stack" Submitted="SaveAsync">
+            <TextField Label="Naam" @bind-Value="_name" maxlength="100" placeholder="@DefaultName" />
             <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.PlannedStart(t, Now)" min="@FieldChecks.StartText(Now)" />
             @if (_routes.Count > 0)
             {
@@ -40,7 +41,7 @@
                     </select>
                 </label>
             }
-            <TextField Label="Startlocatie" @bind-Value="_place" maxlength="100" placeholder="Bijvoorbeeld: parkeerplaats Sloterplas" />
+            <TextField Label="Startlocatie" @bind-Value="_place" @bind-Value:after="CheckPlaceAsync" maxlength="100" placeholder="Bijvoorbeeld: parkeerplaats Sloterplas" />
             <p class="muted small">@SpotText</p>
             <div class="row">
                 @if (_hasMap)
@@ -69,7 +70,6 @@
                     }
                 </ul>
             }
-            <TextField Label="Naam" @bind-Value="_name" maxlength="100" placeholder="@DefaultName" />
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
@@ -101,7 +101,14 @@
     private string? _place;
     private string? _name;
     private TrackPoint? _spot;
-    private string? _spotName;
+
+    private readonly Lull _lull = new();
+
+    /// <summary>Wat er bij Startlocatie staat, voor de tekst eronder.</summary>
+    private string? _shownPlace;
+
+    /// <summary>Wat er bij Startlocatie stond toen de plek gekozen werd, of <c>null</c> als het de plek van de loper zelf is.</summary>
+    private string? _spotPlace;
     private IReadOnlyList<Place>? _places;
     private string? _problem;
     private string? _error;
@@ -114,7 +121,8 @@
 
     private string SpotText =>
         _routeId is not null ? "Je start waar de route begint. Schrijf erbij hoe die plek heet, dan staat dat ook op de afbeelding die je deelt."
-        : _spot is not null ? $"Plek voor het weer en het advies: {_spotName}."
+        : _spot is not null && _spotPlace is not null && _spotPlace != _shownPlace?.Trim() ? $"Het weer en het advies zijn nog voor {_spotPlace}. Start je ergens anders, zoek die plek dan op."
+        : _spot is not null ? $"Het weer en het advies zijn voor {_spotPlace ?? "waar je nu bent"}."
         : _hasMap ? "Zoek de plek op, dan krijg je ook het weer en advies over licht en kleding."
         : "Weet de app waar je start, dan krijg je ook het weer en advies over licht en kleding.";
 
@@ -133,12 +141,14 @@
 
             (_start, _name, _place) = (FieldChecks.StartText(run.StartsAt.DateTime), run.Name, run.Place);
             (_routeId, _planId) = (run.RouteId, run.PlanId);
-            (_spot, _spotName) = (run.Spot, "eerder gekozen");
+            (_spot, _spotPlace) = (run.Spot, run.Place ?? (run.RouteId is null ? "de plek die je eerder koos" : "het begin van de route"));
         }
         else
         {
             (_routeId, _planId) = (RouteId, PlanId);
         }
+
+        _shownPlace = _place;
 
         // Wat intussen weg is, kan ook niet meer gekozen zijn.
         _routeId = _routes.Any(r => r.Id == _routeId) ? _routeId : null;
@@ -173,7 +183,7 @@
     {
         if (await Device.GetPositionAsync() is { } here)
         {
-            (_spot, _spotName) = (here, "waar je nu bent");
+            (_spot, _spotPlace) = (here, null);
         }
         else
         {
@@ -198,7 +208,16 @@
         }
     }
 
-    private void Choose(Place place) => (_place, _spot, _spotName, _places) = (place.Name, place.Position, place.Name, null);
+    private void Choose(Place place) =>
+        (_place, _shownPlace, _spot, _spotPlace, _places) = (place.Name, place.Name, place.Position, place.Name, null);
+
+    private async Task CheckPlaceAsync()
+    {
+        if (await _lull.WaitAsync())
+        {
+            _shownPlace = _place;
+        }
+    }
 
     private async Task<TrackPoint?> GetRouteStartAsync(Guid route) =>
         await Data.GetTrackAsync(route) is { Points: [var start, ..] } ? start : null;

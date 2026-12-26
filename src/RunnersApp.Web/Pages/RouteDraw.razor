@@ -51,7 +51,18 @@
             <LiveMap @ref="_map" Label="Kaart om op te tekenen" Route="_plan.Track" Stops="_plan.Stops" Selected="_selected" Marker="_marker" Areas="Offline.Areas"
                      Tapped="AddAsync" StopTapped="i => _selected = _selected == i ? null : i"
                      StopMoved="m => EditAsync(plan => plan.Move(m.Index, m.Position))">
-                <ChildContent><strong role="status">@Dutch.Kilometers(_plan.Track.DistanceMeters)</strong>@(_busy ? " …" : "")</ChildContent>
+                <ChildContent>
+                    <span role="status">
+                        @if (HasRoute)
+                        {
+                            <strong>@Dutch.Kilometers(_plan.Track.DistanceMeters)</strong>
+                        }
+                        else
+                        {
+                            @(_plan.Stops.Count == 0 ? "Tik waar je begint" : "Tik waar je langs wilt")
+                        }
+                    </span>@(_busy ? " …" : "")
+                </ChildContent>
                 <Tools>
                     @if (_undo.Count > 0)
                     {
@@ -92,7 +103,6 @@
             }
             @if (_plan.Stops.Count == 0)
             {
-                <p>Tik op de kaart waar je begint, en daarna op de punten waar je langs wilt.</p>
                 <label class="field">
                     <span>Of begin met een GPX-bestand</span>
                     <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
@@ -113,28 +123,34 @@
             {
                 <p class="message" role="status">Voor een stuk van je route is geen weg of pad gevonden. Dat is nu een rechte lijn. Verplaats het punt, of zet er een punt tussen.</p>
             }
-            <div class="row">
-                <button class="button quiet" type="button" disabled="@(!HasRoute)" @onclick="() => EditAsync(plan => plan.BackToStart(_leg))">Terug naar start</button>
-                <button class="button quiet" type="button" disabled="@(!HasRoute || _busy)" @onclick="() => EditAsync(plan => plan.OutAndBack())">Zelfde weg terug</button>
-                <button class="button quiet" type="button" disabled="@(!HasRoute || _busy)" @onclick="() => EditAsync(plan => plan.Reverse())">Omdraaien</button>
-                <button class="button danger" type="button" disabled="@(_plan.Stops.Count == 0)" @onclick="() => EditAsync(_ => RoutePlan.Empty)">Wissen</button>
-            </div>
+            @if (_plan.Stops.Count > 0)
+            {
+                <div class="row">
+                    @if (HasRoute)
+                    {
+                        <button class="button quiet" type="button" @onclick="() => EditAsync(plan => plan.BackToStart(_leg))">Terug naar start</button>
+                        <button class="button quiet" type="button" disabled="@_busy" @onclick="() => EditAsync(plan => plan.OutAndBack())">Zelfde weg terug</button>
+                        <button class="button quiet" type="button" disabled="@_busy" @onclick="() => EditAsync(plan => plan.Reverse())">Omdraaien</button>
+                    }
+                    <button class="button danger" type="button" @onclick="() => EditAsync(_ => RoutePlan.Empty)">Wissen</button>
+                </div>
+            }
         </section>
-        @if (HasRoute && !_busy)
-        {
-            <RouteHeights Track="_heights ?? _plan.Track" Loaded="t => _heights = t" Pointed="p => _marker = p" />
-        }
-        <section class="card stack">
-            <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="@(HasRoute ? DefaultName : "Bijvoorbeeld: Rondje plas")" /></label>
-            <div class="row">
-                <button class="button" type="button" disabled="@(!HasRoute || _busy)" @onclick="SaveAsync">Bewaren</button>
-                <a class="button quiet" href="@(Id is null ? "routes" : $"routes/{Id}")">Annuleren</a>
-            </div>
+        <CheckedForm Class="card stack" Submitted="SaveAsync">
+            <TextField Label="Naam" @bind-Value="_name" Check="@(t => FieldChecks.Name(t, _otherNames, "Je hebt al een route met deze naam."))" maxlength="100" placeholder="@(HasRoute ? DefaultName : "Bijvoorbeeld: Rondje plas")" />
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
             }
-        </section>
+            <div class="row">
+                <button class="button" type="submit" disabled="@_busy">Bewaren</button>
+                <a class="button quiet" href="@(Id is null ? "routes" : $"routes/{Id}")">Annuleren</a>
+            </div>
+        </CheckedForm>
+        @if (HasRoute && !_busy)
+        {
+            <RouteHeights Track="_heights ?? _plan.Track" Loaded="t => _heights = t" Pointed="p => _marker = p" />
+        }
         <OfflineAreas Center="() => _map?.Center" Shown="a => _map?.Show([a.SouthWest, a.NorthEast])" />
     }
 </div>
@@ -164,14 +180,24 @@
     private int? _selected;
     private bool _busy;
     private bool _loaded;
+    private bool _isSaved;
+    private HashSet<string> _otherNames = [];
 
     private string Title => Id is null ? "Route tekenen" : "Route aanpassen";
 
-    private string DefaultName => $"Route van {Dutch.Kilometers(_plan.Track.DistanceMeters, 1)}";
+    /// <summary>De naam als de loper niets invult, met een nummer erachter als die al bestaat.</summary>
+    private string DefaultName
+    {
+        get
+        {
+            var name = $"Route van {Dutch.Kilometers(_plan.Track.DistanceMeters, 1)}";
+            return Enumerable.Range(1, _otherNames.Count + 1).Select(n => n == 1 ? name : $"{name} ({n})").First(n => !_otherNames.Contains(n));
+        }
+    }
 
     private bool HasRoute => _plan.Stops.Count > 1;
 
-    private bool HasChanges => !ReferenceEquals(_plan, _saved);
+    private bool HasChanges => !_isSaved && (!ReferenceEquals(_plan, _saved) || (_name ?? "") != (_route?.Name ?? ""));
 
     public void Dispose() => Offline.Changed -= Refresh;
 
@@ -181,6 +207,11 @@
         // Per bezoek een nieuw netwerk: zo blijft het geheugen klein, en de browser bewaart de paden zelf een uur.
         _planner = new RoutePlanner(new PathNetwork(Maps.GetPathsAsync));
         _settings = await Data.GetSettingsAsync();
+        var routes = await Data.GetRoutesAsync();
+
+        // Twee routes die al even heetten, mogen dat blijven.
+        _otherNames = routes.Where(r => r.Id != Id).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _otherNames.Remove(routes.FirstOrDefault(r => r.Id == Id)?.Name ?? "");
         if (Id is { } id && await Data.GetRouteAsync(id) is { } route)
         {
             (_route, _name) = (route, route.Name);
@@ -345,6 +376,12 @@
 
     private async Task SaveAsync()
     {
+        if (!HasRoute)
+        {
+            _error = "Zet eerst minstens twee punten op de kaart.";
+            return;
+        }
+
         var track = _heights ?? _plan.Track;
         var name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim();
         var route = SavedRouteFactory.Create(name, track) with { Drawing = _plan.Save() };
@@ -363,7 +400,7 @@
             return;
         }
 
-        _saved = _plan;
+        _isSaved = true;
         Navigation.NavigateTo($"routes/{route.Id}");
     }
 

@@ -23,10 +23,10 @@
             </label>
             @if (!HasMeasuredValues)
             {
-                <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.Start(t, Now)" max="@FieldChecks.StartText(Now)" />
+                <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.Start(t, _duration, Now)" max="@FieldChecks.StartText(Now)" />
                 <div class="columns">
-                    <TextField Label="Afstand (km)" @bind-Value="_distance" Check="FieldChecks.Distance" inputmode="decimal" placeholder="10,5" />
-                    <TextField Label="Tijd (u:mm:ss of mm:ss)" @bind-Value="_duration" Check="t => FieldChecks.RunTime(t, _distance)" placeholder="52:30" />
+                    <TextField Label="Afstand (km)" @bind-Value="_distance" Check="FieldChecks.Distance" Keyboard="decimal" placeholder="10,5" />
+                    <TextField Label="Tijd (u:mm:ss of mm:ss)" @bind-Value="_duration" Check="t => FieldChecks.RunTime(t, _distance)" IsTime placeholder="52:30" />
                 </div>
             }
             <label class="field"><span>Notities (deel je nooit mee)</span><textarea rows="3" @bind="_notes" maxlength="2000"></textarea></label>
@@ -81,7 +81,9 @@
         }
         else
         {
-            _start = FieldChecks.StartText(Now.Date.AddHours(Now.Hour));
+            // Een uur geleden: een loop die je invoert, is al klaar.
+            var hourAgo = Now.AddHours(-1);
+            _start = FieldChecks.StartText(hourAgo.Date.AddHours(hourAgo.Hour));
         }
 
         _ready = true;

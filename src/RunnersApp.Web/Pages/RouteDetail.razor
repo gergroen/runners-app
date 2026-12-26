@@ -47,17 +47,12 @@
         {
             <p class="message">Van deze route was alleen een link naar een andere site bewaard, geen kaart. Teken hem opnieuw om hem te gebruiken.</p>
         }
-        <div class="row">
-            @if (_track is not null)
-            {
+        @if (_track is not null)
+        {
+            <div class="row">
                 <a class="button" href="opnemen@(Choices)">Route lopen</a>
                 <a class="button quiet" href="gepland/nieuw@(Choices)">Loop plannen</a>
-            }
-            <a class="button @(_track is null ? null : "quiet")" href="routes/@route.Id/aanpassen">@(_track is null ? "Route tekenen" : "Aanpassen")</a>
-        </div>
-        @if (_error is not null)
-        {
-            <p class="message error" role="alert">@_error</p>
+            </div>
         }
         @if (_track is not null)
         {
@@ -69,7 +64,14 @@
             <SharePanel Card="ShareCard.ForRoute(route.Name, _track)" Note="De hele route gaat mee, ook start en finish. Begint hij bij je huis, dan ziet de ontvanger dat." />
             <WatchExport Name="@route.Name" Track="_track" />
         }
-        <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
+        }
+        <div class="row">
+            <a class="button @(_track is null ? null : "quiet")" href="routes/@route.Id/aanpassen">@(_track is null ? "Route tekenen" : "Aanpassen")</a>
+            <button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button>
+        </div>
     </div>
 }
 else if (_loaded)
@@ -137,8 +139,15 @@ else if (_loaded)
     {
         if (await Device.ConfirmAsync($"'{_route!.Name}' definitief verwijderen?"))
         {
-            await Data.DeleteRouteAsync(Id);
-            Navigation.NavigateTo("routes");
+            try
+            {
+                await Data.DeleteRouteAsync(Id);
+                Navigation.NavigateTo("routes");
+            }
+            catch (StorageException e)
+            {
+                _error = e.Message;
+            }
         }
     }
 }

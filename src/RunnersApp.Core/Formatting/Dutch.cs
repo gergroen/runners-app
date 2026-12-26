@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace RunnersApp.Core.Formatting;
 
@@ -6,7 +7,7 @@ namespace RunnersApp.Core.Formatting;
 /// Nederlandse notatie zonder ICU-gegevens: de app draait met InvariantGlobalization, wat de
 /// download kleiner maakt en op elk apparaat dezelfde tekst oplevert.
 /// </summary>
-public static class Dutch
+public static partial class Dutch
 {
     private static readonly string[] Months =
         ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
@@ -58,6 +59,10 @@ public static class Dutch
     public static string Date(DateOnly date) =>
         string.Create(CultureInfo.InvariantCulture, $"{Days[(int)date.DayOfWeek]} {date.Day} {ShortMonths[date.Month - 1]} {date.Year}");
 
+    /// <summary>Een datum in een lijst: het jaar staat er alleen bij als het een ander jaar is dan nu.</summary>
+    public static string Date(DateOnly date, DateOnly today) =>
+        date.Year == today.Year ? $"{Days[(int)date.DayOfWeek]} {DayMonth(date)}" : Date(date);
+
     public static string DateTime(DateTimeOffset time) =>
         string.Create(CultureInfo.InvariantCulture, $"{Date(DateOnly.FromDateTime(time.DateTime))}, {Time(time)}");
 
@@ -103,6 +108,15 @@ public static class Dutch
     public static bool TryParsePace(string? text, out TimeSpan pace) =>
         TryParseDuration(text, out pace) && pace >= TimeSpan.FromMinutes(2) && pace <= TimeSpan.FromMinutes(20);
 
+    /// <summary>
+    /// Schrijft een ingevulde tijd voluit: 10 wordt 10:00, en 1.30 of 1,30 wordt 1:30. Op het cijferbord van een
+    /// telefoon zit geen dubbele punt. Wat geen tijd is, blijft zoals het is.
+    /// </summary>
+    public static string? CompleteDuration(string? text) =>
+        TypedDuration().IsMatch(text ?? "") && TryParseDuration(text!.Replace(',', ':').Replace('.', ':'), out var duration)
+            ? Duration(duration)
+            : text;
+
     /// <summary>Leest <c>u:mm:ss</c>, <c>mm:ss</c> of een heel aantal minuten.</summary>
     public static bool TryParseDuration(string? text, out TimeSpan duration)
     {
@@ -133,4 +147,8 @@ public static class Dutch
         };
         return duration > TimeSpan.Zero;
     }
+
+    // Achter een punt of komma staan altijd twee cijfers: 1,5 kan ook anderhalve minuut zijn.
+    [GeneratedRegex(@"^\s*\d{1,4}([:.,]\d{2}){0,2}\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TypedDuration();
 }

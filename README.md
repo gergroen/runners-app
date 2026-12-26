@@ -43,7 +43,7 @@ Blokken kun je verdelen over blokgroepen, elk met een eigen aantal herhalingen, 
 
 Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
-Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; de lijst onder de kaart noemt ze allemaal.
+Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; klap de regel onder de kaart open voor een lijst met alle blokken.
 
 Je kunt een schema ook lopen zonder op te nemen, bijvoorbeeld op de loopband of de baan: zet "Loop ook opnemen" uit. De app gebruikt dan geen GPS en bewaart niets. Een blok op afstand sluit je dan zelf af met Volgend blok.
 
@@ -59,7 +59,7 @@ Daarom gelden er een paar regels. Een schema met blokken op afstand kan niet, wa
 
 Telefoons lopen niet allemaal precies gelijk. De app vergelijkt de klok daarom met die van de site ([ClockComparison.cs](src/RunnersApp.Core/Sharing/ClockComparison.cs)) en rekent het verschil weg. In tests in een browser op een computer lagen de fluitjes daarna meestal binnen 0,1 seconde van elkaar, en met een trage verbinding ongeveer een kwart seconde.
 
-Op een iPhone opent een link in Safari en niet in de app op het beginscherm. Plak hem dan in de app, bij Opnemen onder Meedoen met een groep. Een groepsloop zonder opname kan ook met het scherm op slot. De route gaat alleen mee als de starter de loop opneemt.
+Op een iPhone opent een link in Safari en niet in de app op het beginscherm. Plak hem dan in de app, bij Opnemen onder Samen lopen. Een groepsloop zonder opname kan ook met het scherm op slot. De route gaat alleen mee als de starter de loop opneemt.
 
 ### Routes
 
@@ -73,7 +73,7 @@ Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het 
 
 ### Weer
 
-Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt verwachten: de temperatuur, de windrichting met windkracht (Beaufort) en wat er het komende uur valt, regen in mm en sneeuw in cm. De pijl wijst waar de wind heen waait, de letters zeggen waar hij vandaan komt. Daaronder, en bij Opnemen, staat een grafiek met de neerslag per uur voor de komende 6 uur. Zonder route vraagt de app je locatie, maar pas als je op Weer op mijn locatie tikt.
+Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt verwachten: de temperatuur, de windrichting met windkracht (Beaufort) en wat er het komende uur valt, regen in mm en sneeuw in cm. De pijl wijst waar de wind heen waait, de letters zeggen waar hij vandaan komt. Daaronder, en bij Opnemen, staat hoeveel neerslag er de komende 6 uur valt; klap dat open voor een grafiek per uur. Zonder route vraagt de app je locatie, maar pas als je Neerslag openklapt.
 
 De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat voor Nederland het model van het KNMI gebruikt. Dat geeft de neerslag per uur, dus fijner is de grafiek niet. De neerslag voor het komende uur op de kaart rekent de app uit de twee uren waar dat in valt ([WeatherForecast.cs](src/RunnersApp.Core/Weather/WeatherForecast.cs)). Het is geen buienradar: een korte bui kan eerder of later vallen. Zonder internet blijft een opgehaalde verwachting nog ongeveer 3 uur bruikbaar, zolang de app open blijft. Open-Meteo is gratis voor niet-commercieel gebruik.
 
@@ -85,7 +85,7 @@ Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, a
 - **Weer**: de verwachting voor de uren dat je loopt, tot ongeveer 13 dagen vooruit. Meer dan 5 dagen vooruit is die nog onzeker.
 - **Kleding**: een advies naar hoe koud het aanvoelt, met regen, wind en zon erbij ([ClothingAdvice.cs](src/RunnersApp.Core/Planning/ClothingAdvice.cs)). De grenzen zijn vuistregels van hardloopmerken en winkels, geen wetenschap. Zonder weer is er geen kledingadvies.
 
-Onder Loop promoten staat een afbeelding met alles wat bekend is, om te delen in een groepsapp of op sociale media. Er hoort een link bij waarmee een ander de route kan bekijken en bewaren. De kaart staat er alleen op als je die hebt aangezet. Het weer op een gedeelde afbeelding verandert niet mee.
+Klap Loop promoten open voor een afbeelding met alles wat bekend is, om te delen in een groepsapp of op sociale media. Er hoort een link bij waarmee een ander de route kan bekijken en bewaren. De kaart staat er alleen op als je die hebt aangezet. Het weer op een gedeelde afbeelding verandert niet mee.
 
 ### Privacy
 

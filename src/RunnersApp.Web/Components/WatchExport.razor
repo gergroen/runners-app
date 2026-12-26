@@ -1,17 +1,11 @@
 @inject Device Device
 
-<section class="card stack">
-    <h2>Naar je horloge of een andere app</h2>
+<Fold Title="Naar je horloge" Summary="als GPX-bestand">
     <div class="row"><button class="button quiet" type="button" @onclick="DownloadAsync">GPX downloaden</button></div>
-    <details>
-        <summary>Garmin</summary>
-        <p>Importeer het bestand als koers in Garmin Connect en stuur die naar je horloge.</p>
-    </details>
-    <details>
-        <summary>Samsung Galaxy Watch</summary>
-        <p>Importeer het bestand als routedoel in Samsung Health. Dat kan alleen op de Galaxy Watch5 Pro en Watch Ultra, en is volgens Samsung bedoeld voor wandelen en fietsen.</p>
-    </details>
-</section>
+    <p><strong>Garmin:</strong> importeer het bestand als koers in Garmin Connect en stuur die naar je horloge.</p>
+    <p><strong>Samsung Galaxy Watch:</strong> importeer het bestand als routedoel in Samsung Health. Dat kan alleen op de Galaxy Watch5 Pro en Watch Ultra, en is volgens Samsung bedoeld voor wandelen en fietsen.</p>
+    <p class="muted small">Ook andere apps en websites kunnen een GPX-bestand lezen.</p>
+</Fold>
 
 @code {
     [Parameter, EditorRequired]

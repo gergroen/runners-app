@@ -1,15 +1,9 @@
 @* Hoe je een schema loopt: het fluitje, met of zonder opname, en met het scherm op slot. *@
 @inject Device Device
 
-<p class="muted small">Bij elke wissel hoor je een fluitje. Een keer lang: tempo. Twee keer kort: rustig aan. Drie keer: klaar. Zet het volume hard genoeg, en op een iPhone de stille modus uit.</p>
-<div class="row"><button class="button quiet" type="button" @onclick="TestSoundAsync">Fluitje testen</button></div>
-@if (_silent)
-{
-    <p class="message error" role="alert">Je browser speelt geen geluid af. Probeer het nog eens, of kijk of geluid voor deze site is toegestaan.</p>
-}
 <label class="check">
     <input type="checkbox" @bind:get="Record" @bind:set="RecordChanged.InvokeAsync" />
-    <span>Loop ook opnemen<br /><span class="muted small">Zet dit uit als je alleen het schema met het fluitje wilt. De app gebruikt dan geen GPS en bewaart niets.@(Plan.TotalTime is null ? " Dit schema heeft blokken op afstand: tik zelf op Volgend blok als je er bent." : "")</span></span>
+    <span>Loop ook opnemen<br /><span class="muted small">@(Record ? "Zet uit voor alleen het fluitje, zonder GPS." : "De app gebruikt geen GPS en bewaart niets.")@(!Record && Plan.TotalTime is null ? " Dit schema heeft blokken op afstand: tik zelf op Volgend blok als je er bent." : "")</span></span>
 </label>
 @if (!Record && WhistleTrack.Supports(Plan))
 {
@@ -18,6 +12,17 @@
         <span>Ook met scherm op slot<br /><span class="muted small">Het schema speelt dan als een muzieknummer, zodat je telefoon in je zak kan. Muziek uit een andere app stopt waarschijnlijk.</span></span>
     </label>
 }
+<details>
+    <summary>Zo klinkt het fluitje</summary>
+    <div class="stack">
+        <p>Een keer lang: tempo. Twee keer kort: rustig aan. Drie keer: klaar. Zet het volume hard genoeg, en op een iPhone de stille modus uit.</p>
+        <div class="row"><button class="button quiet" type="button" @onclick="TestSoundAsync">Fluitje testen</button></div>
+        @if (_silent)
+        {
+            <p class="message error" role="alert">Je browser speelt geen geluid af. Probeer het nog eens, of kijk of geluid voor deze site is toegestaan.</p>
+        }
+    </div>
+</details>
 
 @code {
     private bool _silent;

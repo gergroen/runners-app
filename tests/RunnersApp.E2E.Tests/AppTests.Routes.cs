@@ -117,7 +117,8 @@ public sealed partial class AppTests
 
         await ClickAsync("Wissen");
         await Expect(Stops).ToHaveCountAsync(0);
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Bewaren", Exact = true })).ToBeDisabledAsync();
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByText("Zet eerst minstens twee punten op de kaart.")).ToBeVisibleAsync();
         await ClickAsync("Ongedaan maken");
         await Expect(Stops).ToHaveCountAsync(3);
     }
@@ -187,22 +188,26 @@ public sealed partial class AppTests
 
         // De hoogtes uit het bestand gelden tot de lijn verandert; daarna komen ze van de kaart.
         var heights = _page.GetByRole(AriaRole.Group, new() { Name = "Hoogteprofiel" });
+        await UnfoldAsync("Hoogte");
         await Expect(heights).ToBeVisibleAsync();
         await ClickAsync("Omdraaien");
         await Expect(heights).Not.ToBeVisibleAsync();
         await ClickAsync("Bewaren");
         await Expect(Heading("Rondje plas")).ToBeVisibleAsync();
-        await ClickAsync("Hoogteprofiel tonen");
+        await UnfoldAsync("Hoogte");
         await heights.Locator(".slot").Nth(40).HoverAsync();
         await Expect(heights.Locator(".tip")).ToHaveTextAsync(new Regex(@"^\s*2,6 km: \d+ m\s*$"));
         await ReloadAsync();
+        await UnfoldAsync("Hoogte");
         await Expect(heights).ToBeVisibleAsync();
 
+        await UnfoldAsync("Naar je horloge");
         var download = await _page.RunAndWaitForDownloadAsync(() => ClickAsync("GPX downloaden"));
         var gpx = Gpx.Read(await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken));
         Assert.Equal(5_310, gpx.Track.DistanceMeters, 15.0);
         Assert.True(gpx.Track.HasElevation);
 
+        await UnfoldAsync("Delen");
         await ClickAsync("Link kopiëren");
         await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
         var link = Regex.Match(await _page.EvaluateAsync<string>("navigator.clipboard.readText()"), @"http\S+").Value;
@@ -288,6 +293,7 @@ public sealed partial class AppTests
         await OpenAsync("routes/nieuw");
         await OpenMapAsync();
         _mapAnswers = 100;
+        await UnfoldAsync("Offline tekenen");
         await ClickAsync("Deze omgeving bewaren");
         var saved = _page.GetByRole(AriaRole.List, new() { Name = "Bewaarde omgevingen" });
         await Expect(saved.GetByText("Nog niet compleet")).ToBeVisibleAsync(new() { Timeout = 60_000 });
@@ -306,6 +312,7 @@ public sealed partial class AppTests
         MapOffline = true;
         await _context.SetOfflineAsync(true);
         await ReloadAsync();
+        await UnfoldAsync("1 omgeving bewaard");
         await ClickAsync("Tonen");
         await Expect(_page.Locator(".livemap .area")).ToHaveCountAsync(1);
 
@@ -334,6 +341,7 @@ public sealed partial class AppTests
 
         await ClickLinkAsync("Instellingen en back-up");
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await UnfoldAsync("Offline tekenen");
         await ClickAsync("Verwijderen");
         await Expect(saved).Not.ToBeVisibleAsync();
         Assert.Equal(0, await _page.EvaluateAsync<int>("caches.open('offline-map').then(cache => cache.keys()).then(keys => keys.length)"));
@@ -357,6 +365,7 @@ public sealed partial class AppTests
         }
 
         await ClickAsync("Bewaren");
+        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
         await Expect(_page.GetByText("2 × (tempo 100 m, herstel 50 m)")).ToBeVisibleAsync();
         await OpenAsync("routes/nieuw");
         await OpenMapAsync();
@@ -370,6 +379,7 @@ public sealed partial class AppTests
         await Expect(_page.GetByRole(AriaRole.Application, new() { Name = "Kaart van Rechtdoor met Honderdjes" })).ToBeVisibleAsync();
         await ExpectBlocksAsync(fast: 2, easy: 2);
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Kleuren op de kaart" })).ToHaveTextAsync(new Regex(@"^\s*Tempo\s*Herstel\s*Zonder schema\s*$"));
+        await UnfoldAsync("Schema klaar na ± 0,3 km");
         await Expect(_page.GetByText("Het schema is klaar na ongeveer 0,3 km.")).ToBeVisibleAsync();
         await Expect(_page.Locator(".block-list li").Nth(2)).ToHaveTextAsync("Tempo 100 m: van 0,15 tot 0,25 km");
 
@@ -399,6 +409,7 @@ public sealed partial class AppTests
     {
         await FakeMapAsync();
         await OpenAsync("instellingen");
+        await UnfoldAsync("Geschat tempo");
         var (easy, fast) = (_page.GetByLabel("Rustig per km"), _page.GetByLabel("Tempo per km"));
         await Expect(easy).ToHaveValueAsync("6:30");
         await Expect(fast).ToHaveValueAsync("5:31");
@@ -413,6 +424,15 @@ public sealed partial class AppTests
         await ClickAsync("Tempo's bewaren");
         await Expect(_page.GetByText("Bewaard.", new() { Exact = true })).ToBeVisibleAsync();
 
+        // De melding gaat weg bij een wijziging, maar de knop blijft onder de vinger.
+        await easy.FillAsync("5:10");
+        await ClickAsync("Tempo's bewaren");
+        await Expect(_page.GetByText("Bewaard.", new() { Exact = true })).ToBeVisibleAsync();
+        await easy.FillAsync("5.00");
+        await ClickAsync("Tempo's bewaren");
+        await Expect(_page.GetByText("Bewaard.", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(easy).ToHaveValueAsync("5:00");
+
         await OpenAsync("schemas/nieuw");
         await _page.GetByLabel("Naam").FillAsync("Minuutjes");
         await _page.GetByLabel("Warming-up").FillAsync("");
@@ -420,6 +440,7 @@ public sealed partial class AppTests
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("1:00");
         await ClickAsync("Bewaren");
+        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
         await Expect(_page.GetByText("tempo 1:00, herstel 1:00")).ToBeVisibleAsync();
 
         // Een andere instelling aanpassen laat de tempo's staan.
@@ -433,6 +454,7 @@ public sealed partial class AppTests
         await Expect(blocks.Nth(0)).ToHaveTextAsync("Tempo 1:00: van 0,00 tot 0,25 km");
         await Expect(blocks.Nth(1)).ToHaveTextAsync("Herstel 1:00: van 0,25 tot 0,45 km");
 
+        await UnfoldAsync("Schema klaar na");
         await ClickLinkAsync("Tempo's aanpassen");
         await Expect(easy).ToBeInViewportAsync();
         await Expect(easy).ToHaveValueAsync("5:00");
@@ -456,7 +478,7 @@ public sealed partial class AppTests
         await ExpectDrawnAsync(5_310);
         await ClickAsync("Bewaren");
 
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Weer bij de start" })).ToBeVisibleAsync();
+        await UnfoldAsync("Weer bij de start");
         Assert.DoesNotContain(_foreignRequests, IsWeather);
         await ClickAsync("Weer tonen");
         await Expect(_page.Locator(".weathermap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
@@ -473,7 +495,7 @@ public sealed partial class AppTests
         Assert.Matches(@"\?latitude=\d+(\.\d{1,2})?&longitude=\d+(\.\d{1,2})?&", Assert.Single(_foreignRequests, IsWeather));
 
         await _page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" }).SelectOptionAsync("Geen");
-        await ClickAsync("Weer op mijn locatie");
+        await UnfoldAsync("Neerslag");
         await Expect(_page.GetByText("Op je locatie valt 9,0 mm regen.")).ToBeVisibleAsync();
 
         // Deze pagina tekent zichzelf elke seconde opnieuw; wat je aanwijst, blijft staan.
@@ -488,6 +510,7 @@ public sealed partial class AppTests
 
         MapOffline = true;
         await ReloadAsync();
+        await UnfoldAsync("Neerslag");
         await Expect(_page.GetByText("Het weer is nu niet op te halen. Kijk of je internet hebt.")).ToBeVisibleAsync();
         MapOffline = false;
         await ClickAsync("Opnieuw proberen");
@@ -498,6 +521,7 @@ public sealed partial class AppTests
         await Expect(setting).ToBeCheckedAsync();
         await setting.UncheckAsync();
         await _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Opnemen" }).ClickAsync();
+        await UnfoldAsync("Weer bij de start");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Weer tonen" })).ToBeVisibleAsync();
     }
 
@@ -657,7 +681,8 @@ public sealed partial class AppTests
     private Task ExpectDrawnAsync(double meters) =>
         Expect(_page.Locator(".livemap [role=status]")).ToHaveTextAsync(DistanceText(meters));
 
-    private Task ClickAsync(string button) => _page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync();
+    // Een vinger blijft even op de knop. Schuift de knop intussen weg, dan gaat de tik verloren, en dat moet een test merken.
+    private Task ClickAsync(string button) => _page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync(new() { Delay = 100 });
 
     private Task ClickLinkAsync(string link) => _page.GetByRole(AriaRole.Link, new() { Name = link, Exact = true }).ClickAsync();
 }

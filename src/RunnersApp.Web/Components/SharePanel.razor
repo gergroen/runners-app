@@ -1,8 +1,7 @@
 @inject Device Device
 @inject NavigationManager Navigation
 
-<section class="card stack" aria-label="Delen">
-    <h2 tabindex="-1" @ref="_heading">@Heading</h2>
+<Fold @ref="_fold" Title="@Heading" Summary="@(ShowImage ? "met een afbeelding" : "link of afbeelding")" Opened="Open">
     <p class="muted small">Je deelt alleen wat hieronder staat@(ShowImage ? ", als afbeelding en als tekst met een link" : ""). De gegevens zitten in de link zelf en komen niet op een server.</p>
     @if (_preview is not null)
     {
@@ -32,7 +31,7 @@
     {
         <p class="small" role="status">@_message</p>
     }
-</section>
+</Fold>
 
 @code {
     [Parameter, EditorRequired]
@@ -60,7 +59,8 @@
     [Parameter]
     public bool ShowImage { get; set; }
 
-    private ElementReference _heading;
+    private Fold? _fold;
+    private bool _isOpened;
     private (ShareCard Card, IReadOnlyList<MapPicture> Map)? _drawn;
     private string? _preview;
     private bool _withRoute;
@@ -74,10 +74,18 @@
 
     private string ImageName => FileNames.From(Current.Title, "png");
 
-    // Met een kaart erin is de afbeelding groot: alleen opnieuw tekenen als er iets veranderd is.
-    protected override void OnParametersSet()
+    // Met een kaart erin is de afbeelding groot: alleen tekenen als hij in beeld komt en er iets veranderd is.
+    protected override void OnParametersSet() => DrawPreview();
+
+    private void Open()
     {
-        if (ShowImage && (_drawn is not { } drawn || !ReferenceEquals(drawn.Card, Card) || !ReferenceEquals(drawn.Map, Map)))
+        _isOpened = true;
+        DrawPreview();
+    }
+
+    private void DrawPreview()
+    {
+        if (_isOpened && ShowImage && (_drawn is not { } drawn || !ReferenceEquals(drawn.Card, Card) || !ReferenceEquals(drawn.Map, Map)))
         {
             _drawn = (Card, Map);
             _preview = $"data:image/svg+xml;base64,{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Image))}";
@@ -88,7 +96,7 @@
     {
         if (firstRender && TakeFocus)
         {
-            await _heading.FocusAsync();
+            await _fold!.ShowAsync();
         }
     }
 

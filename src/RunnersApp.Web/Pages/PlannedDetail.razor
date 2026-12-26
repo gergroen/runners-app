@@ -29,6 +29,10 @@
         {
             <RouteMap Track="briefing.Route" Label="@($"Kaart van {briefing.RouteName}")" />
         }
+        @if (!IsPast)
+        {
+            <div class="row"><a class="button" href="@RunUrl">Loop starten</a></div>
+        }
         @if (run.Place is not null || briefing.Route is not null || briefing.Plan is not null)
         {
             <section class="card">
@@ -48,13 +52,6 @@
                 </dl>
             </section>
         }
-        <div class="row">
-            @if (!IsPast)
-            {
-                <a class="button" href="@RunUrl">Loop starten</a>
-            }
-            <a class="button @(IsPast ? null : "quiet")" href="gepland/@run.Id/aanpassen">Aanpassen</a>
-        </div>
         @if (!IsPast)
         {
             <RunAdvice Briefing="briefing" Refresh="() => LoadWeatherAsync(now: true)" />
@@ -64,7 +61,10 @@
         {
             <p class="message error" role="alert">@_error</p>
         }
-        <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
+        <div class="row">
+            <a class="button @(IsPast ? null : "quiet")" href="gepland/@run.Id/aanpassen">Aanpassen</a>
+            <button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button>
+        </div>
     </div>
 }
 else if (_loaded)

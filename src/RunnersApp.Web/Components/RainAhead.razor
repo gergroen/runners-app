@@ -4,50 +4,51 @@
 
 @if (Weather.IsOn is { } isOn)
 {
-    <section class="card stack">
+    <Fold Title="@(isOn ? "Neerslag" : "Weer bij de start")" Summary="@(isOn ? Headline : "staat uit")" Opened="OpenAsync">
         @if (!isOn)
         {
-            <h2>Weer bij de start</h2>
             <WeatherOptIn TurnedOn="ShowAsync">Bekijk de temperatuur, de wind en de neerslag voor de komende @LocalWeather.HoursAhead uur.</WeatherOptIn>
         }
-        else
+        else if (Report is { } report)
         {
-            <h2>Neerslag komende @LocalWeather.HoursAhead uur</h2>
-            @if (Report is { } report)
+            @if (Place is null)
             {
-                var total = report.Forecast.Between(Now, Now.AddHours(LocalWeather.HoursAhead));
-                @if (Place is null)
-                {
-                    <WeatherNow Place="Spot" />
-                }
-                <p>@(Place is null ? "Op je locatie" : "Bij de start van de route") @(total.IsDry ? "blijft het droog" : $"valt {total.Describe()}").</p>
-                @if (!total.IsDry)
-                {
-                    <RainChart Hours="report.Forecast.Hours(Now, Now.AddHours(LocalWeather.HoursAhead))" />
-                }
-                <p class="muted small">
-                    Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), opgehaald om @Dutch.Time(report.FetchedAt.ToLocalTime()).
-                </p>
+                <WeatherNow Place="Spot" />
             }
-            else if (Spot is not { } spot)
+            <p>@(Place is null ? "Op je locatie" : "Bij de start van de route") @(Total.IsDry ? "blijft het droog" : $"valt {Total.Describe()}").</p>
+            @if (!Total.IsDry)
+            {
+                <RainChart Hours="report.Forecast.Hours(Now, Now.AddHours(LocalWeather.HoursAhead))" />
+            }
+            <p class="muted small">
+                Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), opgehaald om @Dutch.Time(report.FetchedAt.ToLocalTime()).
+            </p>
+        }
+        else if (Spot is not { } spot)
+        {
+            @if (_locating)
+            {
+                <p class="muted" role="status">Locatie zoeken…</p>
+            }
+            else
             {
                 @if (_problem is not null)
                 {
                     <p class="message error" role="alert">@_problem</p>
                 }
-                <div class="row"><button class="button quiet" type="button" disabled="@_locating" @onclick="LocateAsync">@(_locating ? "Locatie zoeken…" : "Weer op mijn locatie")</button></div>
-            }
-            else if (Weather.ProblemAt(spot) is { } problem)
-            {
-                <p role="status">@problem</p>
-                <div class="row"><button class="button quiet" type="button" @onclick="() => LoadAsync(now: true)">Opnieuw proberen</button></div>
-            }
-            else
-            {
-                <p class="muted">Weer ophalen…</p>
+                <div class="row"><button class="button quiet" type="button" @onclick="LocateAsync">Weer op mijn locatie</button></div>
             }
         }
-    </section>
+        else if (Weather.ProblemAt(spot) is { } problem)
+        {
+            <p role="status">@problem</p>
+            <div class="row"><button class="button quiet" type="button" @onclick="() => LoadAsync(now: true)">Opnieuw proberen</button></div>
+        }
+        else
+        {
+            <p class="muted">Weer ophalen…</p>
+        }
+    </Fold>
 }
 
 @code {
@@ -57,7 +58,18 @@
 
     protected override TrackPoint? Spot => Place ?? _here;
 
+    private Precipitation Total => Report!.Forecast.Between(Now, Now.AddHours(LocalWeather.HoursAhead));
+
+    private string Headline =>
+        Spot is not { } spot ? "op je locatie"
+        : Report is not null ? $"komende {LocalWeather.HoursAhead} uur {(Total.IsDry ? "droog" : Total.Describe())}"
+        : Weather.ProblemAt(spot) is not null ? "onbekend"
+        : "ophalen…";
+
     protected override async Task OnInitializedAsync() => await Weather.ReadSettingAsync();
+
+    /// <summary>Zonder route is het openen de vraag naar het weer hier.</summary>
+    private Task OpenAsync() => Weather.IsOn == true && Spot is null ? LocateAsync() : Task.CompletedTask;
 
     private Task ShowAsync() => Spot is null ? LocateAsync() : LoadAsync();
 

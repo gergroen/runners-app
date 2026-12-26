@@ -3,8 +3,7 @@
 @inject OfflineMaps Offline
 @inject Device Device
 
-<section class="card stack">
-    <h2>Offline tekenen</h2>
+<Fold Title="Offline tekenen" Summary="@Headline">
     @if (Center is null)
     {
         <p>In een bewaarde omgeving teken je ook zonder internet routes over paden. Een omgeving bewaar je bij <a href="routes/nieuw">Route tekenen</a>.</p>
@@ -53,7 +52,7 @@
             }
         </ul>
     }
-</section>
+</Fold>
 
 @code {
     /// <summary>Het midden van de kaart, of <c>null</c> zolang de loper niet op een omgeving heeft ingezoomd. Zonder kaart leeg laten.</summary>
@@ -64,6 +63,13 @@
     public EventCallback<OfflineArea> Shown { get; set; }
 
     private string? _problem;
+
+    /// <summary>Hoe ver het bewaren is, is ook met het blok dicht te zien.</summary>
+    private string Headline =>
+        Offline.Current is { } current ? $"{current.Name}: {Math.Floor(Offline.Progress * 100)}%"
+        : Offline.Problem is not null ? "niet gelukt"
+        : Offline.Areas.Count == 0 ? "nog niets bewaard"
+        : $"{Dutch.Count(Offline.Areas.Count, "omgeving", "omgevingen")} bewaard";
 
     protected override async Task OnInitializedAsync()
     {

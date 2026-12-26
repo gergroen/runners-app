@@ -1,10 +1,9 @@
 @* Hoogteprofiel van een route. Aanwijzen of tikken toont de hoogte op die plek. *@
 @inject PdokClient Maps
 
-@if (Track.HasElevation)
-{
-    <section class="card stack">
-        <h2>Hoogte</h2>
+<Fold Title="Hoogte" Summary="@(Track.HasElevation ? $"{Dutch.Meters(Track.ElevationGainMeters)} klimmen" : null)" Opened="OpenAsync">
+    @if (Track.HasElevation)
+    {
         <svg class="chart heights" viewBox="0 0 @Width @Height" role="group" aria-label="Hoogteprofiel" @onmouseleave="() => PointAsync(null)">
             @foreach (var tick in _ticks)
             {
@@ -37,18 +36,20 @@
             <div><dt>Laagste punt</dt><dd>@Dutch.Meters(_lowest)</dd></div>
             <div><dt>Hoogste punt</dt><dd>@Dutch.Meters(_highest)</dd></div>
         </dl>
-    </section>
-}
-else if (Track.Points.Count > 1)
-{
-    <div class="row">
-        <button class="button quiet" type="button" disabled="@_busy" @onclick="LoadAsync">@(_busy ? "Hoogtes ophalen…" : "Hoogteprofiel tonen")</button>
-    </div>
-    @if (_error is not null)
-    {
-        <p class="message error" role="alert">@_error</p>
     }
-}
+    else if (_busy)
+    {
+        <p class="muted" role="status">Hoogtes ophalen…</p>
+    }
+    else
+    {
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
+        }
+        <div class="row"><button class="button quiet" type="button" @onclick="LoadAsync">Hoogtes ophalen</button></div>
+    }
+</Fold>
 
 @code {
     private const int Width = 360;
@@ -121,6 +122,8 @@ else if (Track.Points.Count > 1)
         _active = slot;
         await Pointed.InvokeAsync(slot is { } index ? Track.PointAt(Meters(index)) : null);
     }
+
+    private Task OpenAsync() => Track.HasElevation || _busy ? Task.CompletedTask : LoadAsync();
 
     private async Task LoadAsync()
     {

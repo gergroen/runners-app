@@ -17,20 +17,22 @@
     {
         @foreach (var month in _months)
         {
-            <section class="stack" @key="month.Key">
-                <div class="row between">
-                    <h2>@Dutch.Month(month.Key)</h2>
-                    <span class="muted small">@Dutch.Kilometers(month.Sum(a => a.DistanceMeters), 1)</span>
-                </div>
-                <ActivityList Activities="month" />
-            </section>
+            <Fold @key="month.Key" Title="@Dutch.Month(month.Key)" Summary="@($"{Dutch.Count(month.Count(), "loop", "lopen")} · {Dutch.Kilometers(month.Sum(a => a.DistanceMeters), 1)}")" StartsOpen="IsRecent(month)">
+                <ActivityList Activities="month" Today="Data.Today" />
+            </Fold>
         }
     }
 </div>
 
 @code {
+    /// <summary>Zoveel activiteiten staan er meteen, ook als de maand net begonnen is.</summary>
+    private const int Recent = 5;
+
     private List<IGrouping<DateOnly, Activity>>? _months;
 
     protected override async Task OnInitializedAsync() =>
         _months = [.. (await Data.GetActivitiesAsync()).GroupBy(a => Statistics.StartOf(a.Date, PeriodKind.Month))];
+
+    private bool IsRecent(IGrouping<DateOnly, Activity> month) =>
+        _months!.TakeWhile(m => m.Key != month.Key).Sum(m => m.Count()) < Recent;
 }

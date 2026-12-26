@@ -41,7 +41,7 @@
             {
                 <dl class="tiles">
                     <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
-                    <div><dt>Gemiddeld tempo</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
+                    <div><dt>@(Session.Intervals is null ? "Gemiddeld tempo" : "Gemiddeld")</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
                 </dl>
             }
             <div class="row">
@@ -140,10 +140,8 @@
                 <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>
                 <ScheduleOptions @key="_plan.Id" Plan="_plan" @bind-Record="_record" @bind-Record:after="PrepareScreenOffAsync" @bind-ScreenOff="_screenOff" @bind-ScreenOff:after="PrepareScreenOffAsync" />
             }
-        </section>
-        @if (_routes.Count > 0 && !WithoutGps)
-        {
-            <section class="card">
+            @if (_routes.Count > 0 && !WithoutGps)
+            {
                 <label class="field">
                     <span>Route volgen</span>
                     <select value="@_route?.Id" @onchange="ChooseRouteAsync">
@@ -154,25 +152,24 @@
                         }
                     </select>
                 </label>
-            </section>
-            @if (_route is not null)
-            {
-                @RouteOnMap(_route)
             }
+        </section>
+        @if (_route is not null && !WithoutGps)
+        {
+            @RouteOnMap(_route)
         }
         @if (!WithoutGps)
         {
             <RainAhead Place="_route?.Follower.Route.Points[0]" />
         }
-        <section class="card stack">
-            <h2>Samen lopen</h2>
+        <Fold Title="Samen lopen" Summary="meedoen met een groep">
             <p>Is je groep al gestart? Haak in met de link die je kreeg.</p>
             <div class="row"><a class="button quiet" href="@ShareCodec.GroupPage">Meedoen met een groep</a></div>
             @if (_plan is not null)
             {
                 <p class="muted small">@(GroupRun.Supports(_plan) ? "Samen met een groep? Nodig die uit zodra je gestart bent." : "Samen met een groep kan niet met dit schema: het heeft blokken op afstand.")</p>
             }
-        </section>
+        </Fold>
         @KeepOpen
     }
 </div>
@@ -225,7 +222,7 @@
             }
             else
             {
-                @:Houd de app open en het scherm aan: een webapp krijgt van je telefoon geen GPS als het scherm uit is. Loop je liever met je telefoon in je zak? Gebruik dan je horloge en importeer de loop.
+                @:Houd de app open en het scherm aan, anders stopt de GPS. Telefoon liever in je zak? Loop met je horloge en importeer de loop.
             }
         </p>;
 

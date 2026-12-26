@@ -10,33 +10,38 @@
 <div class="page">
     <h1 tabindex="-1">Instellingen</h1>
     <section class="card stack">
-        <h2>Kaart</h2>
+        <h2>Kaart en weer</h2>
         <label class="check">
             <input type="checkbox" checked="@_settings.ShowMapTiles" @onchange="SetTilesAsync" />
-            <span>Kaart gebruiken<br /><span class="muted small">Nodig om routes te tekenen. Haalt de kaart, paden, hoogtes en plaatsen op bij PDOK (Kadaster), alleen in Nederland. PDOK kan dan zien welk gebied je bekijkt en wat je zoekt. Zonder kaart zie je van een loop of route alleen de lijn.</span></span>
+            <span>Kaart gebruiken<br /><span class="muted small">Van PDOK (Kadaster), alleen in Nederland. Nodig om routes te tekenen; zonder kaart zie je alleen de lijn.</span></span>
         </label>
         @Notice(Place.Map)
+        <label class="check">
+            <input type="checkbox" checked="@_settings.ShowWeather" @onchange="SetWeatherAsync" />
+            <span>Weer bij de start tonen<br /><span class="muted small">Van Open-Meteo, bij je routes, bij Opnemen en bij geplande lopen.</span></span>
+        </label>
+        @Notice(Place.Weather)
+        <details>
+            <summary>Wat deze diensten van je zien</summary>
+            <div class="stack">
+                <p>PDOK ziet je internetadres, welk gebied je bekijkt en wat je zoekt. Daar komen de kaart, de paden, de hoogtes en de plaatsnamen vandaan.</p>
+                <p>Open-Meteo ziet je internetadres en waar je start, afgerond op ongeveer een kilometer.</p>
+                <p>Je loopjes en bewaarde routes blijven op dit apparaat.</p>
+            </div>
+        </details>
     </section>
     @if (_settings.ShowMapTiles || Offline.Areas.Count > 0)
     {
         <OfflineAreas />
     }
-    <section class="card stack">
-        <h2>Weer</h2>
-        <label class="check">
-            <input type="checkbox" checked="@_settings.ShowWeather" @onchange="SetWeatherAsync" />
-            <span>Weer bij de start tonen<br /><span class="muted small">Temperatuur, wind en neerslag, op de kaart van je route, bij Opnemen en bij een geplande loop. Komt van Open-Meteo. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer.</span></span>
-        </label>
-        @Notice(Place.Weather)
-    </section>
     <PaceSettings @ref="_paces" />
-    <section class="card stack install">
-        <h2>Installeren</h2>
-        <p>Zet de app op je beginscherm, dan opent hij ook zonder internet als gewone app. iPhone: tik in Safari op Deel en dan op Zet op beginscherm. Android: open het menu van Chrome en kies App installeren.</p>
-    </section>
-    <section class="card stack">
-        <h2>Back-up</h2>
-        <p>Je gegevens staan alleen in deze browser. Wis je de browsergegevens of raak je je telefoon kwijt, dan zijn ze weg. Bewaar daarom af en toe een back-up.</p>
+    <Fold Title="Installeren" Summary="als gewone app" Class="install">
+        <p>Zet de app op je beginscherm, dan opent hij ook zonder internet als gewone app.</p>
+        <p><strong>iPhone:</strong> tik in Safari op Deel en dan op Zet op beginscherm.</p>
+        <p><strong>Android:</strong> open het menu van Chrome en kies App installeren.</p>
+    </Fold>
+    <Fold Title="Back-up" Summary="je gegevens staan alleen hier">
+        <p>Wis je de browsergegevens of raak je je telefoon kwijt, dan zijn je gegevens weg. Bewaar daarom af en toe een back-up.</p>
         <div class="row"><button class="button" type="button" @onclick="ExportAsync">Back-up downloaden</button></div>
         <label class="field">
             <span>Back-up terugzetten</span>
@@ -45,13 +50,12 @@
         @Notice(Place.Backup)
         <p class="muted small">Terugzetten voegt toe aan wat er al staat. Zo neem je je gegevens ook mee naar een ander apparaat.</p>
         <p class="muted small">@(_persistent ? "Deze browser bewaart je gegevens blijvend." : "Deze browser mag je gegevens opruimen als de opslag volloopt. De app installeren helpt, en een back-up ook.")</p>
-    </section>
-    <section class="card stack">
-        <h2>Alles wissen</h2>
+    </Fold>
+    <Fold Title="Alles wissen">
         <p>Verwijdert alle activiteiten, geplande lopen, routes, schema's, bewaarde omgevingen en instellingen van dit apparaat.</p>
         <div class="row"><button class="button danger" type="button" @onclick="ClearAsync">Alles wissen</button></div>
         @Notice(Place.Clear)
-    </section>
+    </Fold>
 </div>
 
 @code {

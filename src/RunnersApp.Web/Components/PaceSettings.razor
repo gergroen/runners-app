@@ -1,24 +1,19 @@
 @* Het tempo waarmee de app blokken op tijd omrekent naar een afstand op de routekaart. *@
 @inject RunnersData Data
 
-<section class="card stack" id="tempo" tabindex="-1" @ref="_section">
-    <h2>Geschat tempo</h2>
+<Fold @ref="_fold" Title="Geschat tempo" Summary="@(_loaded ? $"{Dutch.Duration(_used.Easy)} en {Dutch.Pace(_used.Fast)}" : null)">
     <p>Op de routekaart schat de app hoe ver je komt in een blok op tijd. Heeft een blok geen doeltempo, dan rekent hij met deze tempo's.</p>
     @if (_loaded)
     {
         <CheckedForm Submitted="SaveAsync">
             <div class="pair">
-                <TextField Label="Rustig per km" @bind-Value="_easy" @bind-Value:after="() => _message = null" Check="FieldChecks.Pace" placeholder="@Dutch.Duration(_standard.Easy)" />
-                <TextField Label="Tempo per km" @bind-Value="_fast" @bind-Value:after="() => _message = null" Check="CheckFast" placeholder="@Dutch.Duration(_standard.Fast)" />
+                <TextField Label="Rustig per km" @bind-Value="_easy" @bind-Value:after="ClearMessageAsync" Check="FieldChecks.Pace" IsTime placeholder="@Dutch.Duration(_standard.Easy)" />
+                <TextField Label="Tempo per km" @bind-Value="_fast" @bind-Value:after="ClearMessageAsync" Check="CheckFast" IsTime placeholder="@Dutch.Duration(_standard.Fast)" />
             </div>
             <p class="muted small">Rustig geldt voor warming-up, herstel en cooling-down. Standaard is het @Dutch.Pace(_standard.Easy) rustig en @Dutch.Pace(_standard.Fast) in tempo@(_standard == PaceGuess.Default ? ". Heb je loopjes in de app, dan volgt de standaard je laatste loopjes." : ", naar je laatste loopjes.")</p>
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
-            }
-            @if (_message is not null)
-            {
-                <p class="message" role="status">@_message</p>
             }
             <div class="row">
                 <button class="button" type="submit">Tempo's bewaren</button>
@@ -27,12 +22,18 @@
                     <button class="button quiet" type="button" @onclick="() => StoreAsync(null)">Standaard gebruiken</button>
                 }
             </div>
+            @if (_message is not null)
+            {
+                <p class="message" role="status">@_message</p>
+            }
         </CheckedForm>
     }
-</section>
+</Fold>
 
 @code {
-    private ElementReference _section;
+    private readonly Lull _lull = new();
+    private Fold? _fold;
+    private PaceGuess _used = PaceGuess.Default;
     private PaceGuess _standard = PaceGuess.Default;
     private bool _loaded;
     private bool _isChosen;
@@ -56,7 +57,7 @@
     public async Task ShowAsync()
     {
         await LoadAsync();
-        await _section.FocusAsync();
+        await _fold!.ShowAsync();
     }
 
     private async Task SaveAsync()
@@ -90,10 +91,20 @@
         }
     }
 
+    private async Task ClearMessageAsync()
+    {
+        // Is er intussen bewaard, dan hoort de melding bij wat er nu staat.
+        if (await _lull.WaitAsync() && (_easy, _fast) != (Dutch.Duration(_used.Easy), Dutch.Duration(_used.Fast)))
+        {
+            _message = null;
+        }
+    }
+
     private void Show(PaceGuess? chosen)
     {
         _isChosen = chosen is not null;
-        (_easy, _fast) = (Dutch.Duration((chosen ?? _standard).Easy), Dutch.Duration((chosen ?? _standard).Fast));
+        _used = chosen ?? _standard;
+        (_easy, _fast) = (Dutch.Duration(_used.Easy), Dutch.Duration(_used.Fast));
     }
 
     /// <summary>Leeg is de standaard.</summary>

@@ -1,38 +1,40 @@
-@* Het weer tijdens een geplande loop, en wat dat betekent voor licht en kleding. *@
+@* Het weer tijdens een geplande loop, en wat dat betekent voor licht en kleding: eerst kort, de uitleg op verzoek. *@
 @inject LocalWeather Weather
 @inject TimeProvider Time
 
-@if (Briefing.Spot is not { } spot)
-{
-    <section class="card stack">
-        <h2>Weer en advies</h2>
+<section class="card stack">
+    <h2>Weer en advies</h2>
+    @if (Briefing.Spot is not { } spot)
+    {
         <p>Kies een route of zoek de startplek op. Dan zie je hier het weer, en advies over licht en kleding.</p>
         <div class="row"><a class="button quiet" href="gepland/@Briefing.Run.Id/aanpassen">Startplek kiezen</a></div>
-    </section>
-}
-else
-{
-    <section class="card stack">
-        <h2>Weer tijdens je loop</h2>
+    }
+    else
+    {
+        <dl class="facts">
+            @if (Briefing.Weather is { } forecast)
+            {
+                <div><dt>Weer</dt><dd>@forecast.Describe()</dd></div>
+            }
+            @if (Briefing.Light is { } advice)
+            {
+                <div><dt>Verlichting</dt><dd>@advice.Summary.</dd></div>
+            }
+            @if (Briefing.Clothing is { } clothes)
+            {
+                <div><dt>Kleding</dt><dd>@clothes.Summary.</dd></div>
+            }
+        </dl>
         @if (Weather.IsOn == false)
         {
-            <WeatherOptIn TurnedOn="Refresh">Bekijk de verwachting voor je loop, en wat je dan het beste aantrekt.</WeatherOptIn>
+            <WeatherOptIn TurnedOn="Refresh">Bekijk ook de verwachting voor je loop, en wat je dan het beste aantrekt.</WeatherOptIn>
         }
-        else if (Briefing.Weather is { } weather)
+        else if (Briefing.Weather is not null)
         {
-            <dl class="tiles">
-                <div><dt>Temperatuur</dt><dd>@Dutch.Number(weather.Temperature) °C</dd></div>
-                <div><dt>Voelt als</dt><dd>@Dutch.Number(weather.FeelsLike) °C</dd></div>
-                <div><dt>Wind</dt><dd>@(weather.Wind.Force == 0 ? "Windstil" : $"{weather.Wind.Direction} {weather.Wind.Force} Bft")</dd></div>
-                <div><dt>Neerslag</dt><dd><PrecipitationAmount Value="weather.Precipitation" /></dd></div>
-            </dl>
             @if (Briefing.Run.StartsAt - Time.GetUtcNow() > Unsure)
             {
                 <p>Zo ver vooruit is de verwachting nog onzeker. Kijk een dag van tevoren nog eens.</p>
             }
-            <p class="muted small">
-                Van @Dutch.Time(Briefing.Run.StartsAt) tot @Dutch.Time(Briefing.EndsAt)@(Briefing.HasEstimate ? "" : ", gerekend met een uur lopen"). Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)@(Briefing.WeatherFrom is { } from ? $", opgehaald om {Dutch.Time(from)}" : "").
-            </p>
         }
         else if (LongForecast.AvailableFrom(Briefing.EndsAt) is var first && first > DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime))
         {
@@ -51,35 +53,42 @@ else
         {
             <p class="muted">Weer ophalen…</p>
         }
-    </section>
-    @if (Briefing.Light is { } light)
-    {
-        <section class="card stack">
-            <h2>Verlichting</h2>
-            <p>@light.Summary.</p>
-            @if (light.Level == LightLevel.Dark)
-            {
-                <p class="muted small">De app weet niet waar lantaarns staan. Op een onverlicht pad heb je een lamp nodig die ver genoeg schijnt.</p>
-            }
-            @if (light is { Sunrise: { } sunrise, Sunset: { } sunset })
-            {
-                <p class="muted small">Zon op om @Dutch.Time(sunrise), zon onder om @Dutch.Time(sunset).</p>
-            }
-        </section>
+        @if (Briefing.Light is not null || Briefing.Clothing is not null)
+        {
+            <details>
+                <summary>Uitleg en tips</summary>
+                <div class="stack">
+                    @foreach (var tip in Briefing.Clothing?.Tips ?? [])
+                    {
+                        <p>@tip</p>
+                    }
+                    @if (Briefing.Light is { } light)
+                    {
+                        @if (light.Level == LightLevel.Dark)
+                        {
+                            <p>De app weet niet waar lantaarns staan. Op een onverlicht pad heb je een lamp nodig die ver genoeg schijnt.</p>
+                        }
+                        @if (light is { Sunrise: { } sunrise, Sunset: { } sunset })
+                        {
+                            <p>Zon op om @Dutch.Time(sunrise), zon onder om @Dutch.Time(sunset).</p>
+                        }
+                    }
+                    @if (Briefing.Clothing is not null)
+                    {
+                        <p class="muted small">Het kledingadvies is een vuistregel. De een heeft het sneller koud dan de ander.</p>
+                    }
+                    <p class="muted small">Berekend van @Dutch.Time(Briefing.Run.StartsAt) tot @Dutch.Time(Briefing.EndsAt)@(Briefing.HasEstimate ? "" : ", met een uur lopen").</p>
+                </div>
+            </details>
+        }
+        @if (Briefing.Weather is not null)
+        {
+            <p class="muted small">
+                Weer: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)@(Briefing.WeatherFrom is { } from ? $", opgehaald om {Dutch.Time(from)}" : "").
+            </p>
+        }
     }
-    @if (Briefing.Clothing is { } clothing)
-    {
-        <section class="card stack">
-            <h2>Kleding</h2>
-            <p>@clothing.Summary.</p>
-            @foreach (var tip in clothing.Tips)
-            {
-                <p>@tip</p>
-            }
-            <p class="muted small">Dit is een vuistregel. De een heeft het sneller koud dan de ander.</p>
-        </section>
-    }
-}
+</section>
 
 @code {
     /// <summary>Verder vooruit veranderen verwachtingen nog flink.</summary>

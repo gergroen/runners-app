@@ -1,6 +1,6 @@
 @* Uitleg bij een intervalschema op de kaart. De lijst eronder zegt hetzelfde in tekst. *@
 <div class="stack">
-    <ul class="legend" aria-label="Kleuren op de kaart">
+    <ul class="legend small" aria-label="Kleuren op de kaart">
         @foreach (var kinds in Layout.Stretches.Select(s => s.Step.Block.Kind).Distinct().Order().GroupBy(Css))
         {
             <li><svg viewBox="0 0 28 12" aria-hidden="true"><path class="block @kinds.Key" d="M4 6h20" /></svg>@string.Join(" en ", kinds.Select((k, i) => i == 0 ? k.Name() : k.Name().ToLowerInvariant()))</li>
@@ -10,19 +10,21 @@
             <li><svg viewBox="0 0 28 12" aria-hidden="true"><path class="rest" d="M4 6h20" /></svg>Zonder schema</li>
         }
     </ul>
-    <p>@Summary</p>
-    @if (Layout.Stretches.Any(s => s.Step.Block is { Duration: not null, Pace: null }))
-    {
-        <p class="muted small">Blokken op tijd zonder doeltempo zijn een schatting: @Dutch.Pace(Paces.Easy) rustig en @Dutch.Pace(Paces.Fast) in tempo. <a href="instellingen#tempo">Tempo's aanpassen</a></p>
-    }
     <details>
-        <summary>Alle blokken</summary>
-        <ol class="block-list">
-            @foreach (var stretch in Layout.Stretches)
+        <summary>@Headline</summary>
+        <div class="stack">
+            <p>@Summary</p>
+            @if (Layout.Stretches.Any(s => s.Step.Block is { Duration: not null, Pace: null }))
             {
-                <li>@stretch.Step.Block.Kind.Name() @stretch.Step.Block.Length: van @Dutch.KilometerValue(stretch.From) tot @Dutch.Kilometers(stretch.To)</li>
+                <p class="muted small">Blokken op tijd zonder doeltempo zijn een schatting: @Dutch.Pace(Paces.Easy) rustig en @Dutch.Pace(Paces.Fast) in tempo. <a href="instellingen#tempo">Tempo's aanpassen</a></p>
             }
-        </ol>
+            <ol class="block-list">
+                @foreach (var stretch in Layout.Stretches)
+                {
+                    <li>@stretch.Step.Block.Kind.Name() @stretch.Step.Block.Length: van @Dutch.KilometerValue(stretch.From) tot @Dutch.Kilometers(stretch.To)</li>
+                }
+            </ol>
+        </div>
     </details>
 </div>
 
@@ -34,6 +36,13 @@
     [Parameter, EditorRequired] public PaceGuess Paces { get; set; } = null!;
 
     [Parameter, EditorRequired] public double RouteMeters { get; set; }
+
+    private string Headline => (Layout.EndMeters - RouteMeters) switch
+    {
+        > MinRestMeters => $"Schema van ± {Kilometers(Layout.EndMeters)}, langer dan de route",
+        < -MinRestMeters => $"Schema klaar na ± {Kilometers(Layout.EndMeters)}",
+        _ => "Schema even lang als de route",
+    };
 
     private string Summary => (Layout.EndMeters - RouteMeters) switch
     {

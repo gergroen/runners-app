@@ -24,13 +24,18 @@
                 <WeatherNow Place="WeatherAt" />
             }
         </div>
-        @if (_tiles)
+        @if (_tiles || WeatherAt is not null)
         {
-            <figcaption class="muted small">Kaart: © Kadaster / PDOK (CC BY 4.0)</figcaption>
-        }
-        @if (WeatherAt is not null)
-        {
-            <WeatherCredit Place="WeatherAt" />
+            <figcaption class="muted small">
+                @if (_tiles)
+                {
+                    <p>Kaart: © Kadaster / PDOK (CC BY 4.0)</p>
+                }
+                @if (WeatherAt is not null)
+                {
+                    <WeatherCredit Place="WeatherAt" />
+                }
+            </figcaption>
         }
     </figure>
 }

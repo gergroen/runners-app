@@ -30,6 +30,17 @@ public static class FieldChecks
         : start < Earliest ? "Kijk het jaar na."
         : null;
 
+    /// <summary>Wanneer een loop begon. Met de tijd erbij moet hij ook al klaar zijn.</summary>
+    public static string? Start(string? text, string? duration, DateTime now) =>
+        Start(text, now) is { } problem ? problem
+        : TryParseStart(text, out var start) && Dutch.TryParseDuration(duration, out var time) && start + time > now
+            ? $"Een loop van {Dutch.Duration(time)} die toen begon, is nog niet klaar. Kijk de datum en de tijd na."
+            : null;
+
+    /// <summary>Een naam die nog vrij is: in een keuzelijst zie je alleen de naam.</summary>
+    public static string? Name(string? text, IReadOnlySet<string> others, string problem) =>
+        text?.Trim() is { Length: > 0 } name && others.Contains(name) ? problem : null;
+
     /// <summary>Wanneer een geplande loop begint.</summary>
     public static string? PlannedStart(string? text, DateTime now) =>
         !TryParseStart(text, out var start) ? "Vul een datum en een tijd in."

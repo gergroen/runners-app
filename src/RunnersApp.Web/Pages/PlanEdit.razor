@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@Heading – Runners App</PageTitle>
+<NavigationLock ConfirmExternalNavigation="HasChanges" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <div class="page">
     <h1 tabindex="-1">@Heading</h1>
@@ -12,9 +13,9 @@
     {
         <CheckedForm Submitted="SaveAsync">
             <section class="card stack">
-                <TextField Label="Naam" @bind-Value="_name" Check="CheckName" maxlength="100" placeholder="@DefaultName" />
-                <TextField Label="Warming-up" @bind-Value="_warmUp" Check="FieldChecks.OptionalBlockTime" placeholder="geen" />
-                <p class="muted small">Tijden vul je in als mm:ss, bijvoorbeeld 10:00 of 1:30.</p>
+                <TextField Label="Naam" @bind-Value="_name" Check="@(t => FieldChecks.Name(t, _otherNames, "Je hebt al een schema met deze naam."))" maxlength="100" placeholder="@DefaultName" />
+                <TextField Label="Warming-up" @bind-Value="_warmUp" Check="FieldChecks.OptionalBlockTime" IsTime Inline placeholder="geen" />
+                <p class="muted small">Tijden zijn mm:ss. Je mag 1.30 typen voor 1:30, en 10 voor 10:00.</p>
             </section>
             @for (var g = 0; g < _groups.Count; g++)
             {
@@ -22,12 +23,18 @@
                 var title = _groups.Count == 1 ? "Blokken" : $"Blokgroep {g + 1}";
                 <section class="card stack" aria-label="@title" @key="group">
                     <h2>@title</h2>
-                    <TextField Label="Aantal herhalingen" @bind-Value="group.Repeats" Check="FieldChecks.Repeats" inputmode="numeric" />
+                    <TextField Label="Aantal herhalingen" @bind-Value="group.Repeats" Check="FieldChecks.Repeats" Keyboard="numeric" Inline />
                     @for (var i = 0; i < group.Blocks.Count; i++)
                     {
                         var block = group.Blocks[i];
-                        <fieldset class="pair" @key="block">
+                        <fieldset class="pair block-fields" @key="block">
                             <legend>Blok @(i + 1)</legend>
+                            @if (group.Blocks.Count > 1)
+                            {
+                                <button class="remove" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => group.Blocks.Remove(block)">
+                                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5" /></svg>
+                                </button>
+                            }
                             <label class="field">
                                 <span>Soort</span>
                                 <select @bind="block.Kind">
@@ -42,12 +49,8 @@
                                     <option value="@LengthUnit.Meters">meters</option>
                                 </select>
                             </label>
-                            <TextField Label="@(block.Unit == LengthUnit.Meters ? "Lengte (m)" : "Lengte (mm:ss)")" @bind-Value="block.Length" Check="t => CheckLength(t, block.Unit)" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" />
-                            <TextField Label="Doeltempo per km" @bind-Value="block.Pace" Check="FieldChecks.Pace" placeholder="geen" />
-                            @if (group.Blocks.Count > 1)
-                            {
-                                <button class="button quiet" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => group.Blocks.Remove(block)">Verwijderen</button>
-                            }
+                            <TextField Label="@(block.Unit == LengthUnit.Meters ? "Lengte (m)" : "Lengte (mm:ss)")" @bind-Value="block.Length" Check="t => CheckLength(t, block.Unit)" IsTime="block.Unit == LengthUnit.Time" Keyboard="numeric" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" />
+                            <TextField Label="Doeltempo per km" @bind-Value="block.Pace" Check="FieldChecks.Pace" IsTime placeholder="geen" />
                         </fieldset>
                     }
                     <div class="row">
@@ -65,7 +68,7 @@
             <section class="card stack" aria-label="Blokgroepen">
                 @if (_groups.Count > 1)
                 {
-                    <TextField Label="Aantal series" @bind-Value="_series" Check="t => FieldChecks.Series(t, StepsPerSeries)" inputmode="numeric" />
+                    <TextField Label="Aantal series" @bind-Value="_series" Check="t => FieldChecks.Series(t, StepsPerSeries)" Keyboard="numeric" Inline />
                     <p class="muted small">Een serie is alle blokgroepen achter elkaar. Voor een pauze tussen de series maak je als laatste een groep met alleen een blok herstel.</p>
                 }
                 else
@@ -77,7 +80,7 @@
                     <div class="row"><button class="button quiet" type="button" @onclick="AddGroup">Blokgroep toevoegen</button></div>
                 }
             </section>
-            <section class="card"><TextField Label="Cooling-down" @bind-Value="_coolDown" Check="FieldChecks.OptionalBlockTime" placeholder="geen" /></section>
+            <section class="card"><TextField Label="Cooling-down" @bind-Value="_coolDown" Check="FieldChecks.OptionalBlockTime" IsTime Inline placeholder="geen" /></section>
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
@@ -90,6 +93,10 @@
                     <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
                 }
             </div>
+            @if (_overview is not null)
+            {
+                <p class="small">@_overview</p>
+            }
         </CheckedForm>
     }
     else if (_loaded)
@@ -100,6 +107,7 @@
 
 @code {
     private readonly List<GroupInput> _groups = [];
+    private readonly Lull _lull = new();
     private HashSet<string> _otherNames = [];
     private IntervalPlan? _existing;
     private string? _name;
@@ -109,6 +117,10 @@
     private string? _error;
     private bool _ready;
     private bool _loaded;
+    private string? _saved;
+
+    /// <summary>De regel die er staat. Die loopt iets achter op <see cref="Overview"/>.</summary>
+    private string? _overview;
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -118,10 +130,26 @@
     private string DefaultName =>
         Enumerable.Range(1, _otherNames.Count + 1).Select(n => n == 1 ? "Interval" : $"Interval {n}").First(n => !_otherNames.Contains(n));
 
+    /// <summary>Alles wat er is ingevuld, om te zien of er iets veranderd is.</summary>
+    private string Entered => string.Join('|', (string?[])[_name, _warmUp, _coolDown, _series, .. _groups.SelectMany(g => g.Blocks.Select(b => $"{b.Kind} {b.Unit} {b.Length} {b.Pace}").Prepend(g.Repeats))]);
+
+    private bool HasChanges => _ready && Entered != _saved;
+
+    /// <summary>Het hele schema in een regel, zodra alles klopt.</summary>
+    private string? Overview =>
+        _ready && _groups.Select(g => g.Repeats).Append(_series).All(t => FieldChecks.Repeats(t) is null)
+        && FieldChecks.OptionalBlockTime(_warmUp) is null && FieldChecks.OptionalBlockTime(_coolDown) is null
+        && Read() is { IsValid: true } plan
+            ? $"Je loopt: {plan.Describe()}{(plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")}"
+            : null;
+
     protected override async Task OnInitializedAsync()
     {
         var plans = await Data.GetPlansAsync();
         _otherNames = plans.Where(p => p.Id != Id).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Twee schema's die al even heetten, mogen dat blijven.
+        _otherNames.Remove(plans.FirstOrDefault(p => p.Id == Id)?.Name ?? "");
         if (Id is { } id)
         {
             _existing = plans.FirstOrDefault(p => p.Id == id);
@@ -157,7 +185,17 @@
                 Pace = Text(b.Pace),
             })],
         }));
-        _ready = true;
+        (_saved, _ready) = (Entered, true);
+        _overview = Overview;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_overview != Overview && await _lull.WaitAsync())
+        {
+            _overview = Overview;
+            StateHasChanged();
+        }
     }
 
     private static void AddBlock(GroupInput group) =>
@@ -174,6 +212,7 @@
         try
         {
             await Data.SavePlanAsync(plan);
+            _saved = Entered;
             Navigation.NavigateTo($"opnemen?schema={plan.Id}");
         }
         catch (StorageException e)
@@ -192,11 +231,20 @@
         try
         {
             await Data.DeletePlanAsync(_existing.Id);
+            _saved = Entered;
             Navigation.NavigateTo("opnemen");
         }
         catch (StorageException e)
         {
             _error = e.Message;
+        }
+    }
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (HasChanges && !await Device.ConfirmAsync("Je schema is nog niet bewaard. Toch weggaan?"))
+        {
+            context.PreventNavigation();
         }
     }
 
@@ -222,12 +270,6 @@
     private static int Repeats(string? text) => FieldChecks.TryParseRepeats(text, out var repeats) ? repeats : 1;
 
     private int StepsPerSeries => _groups.Sum(g => Repeats(g.Repeats) * g.Blocks.Count);
-
-    // Twee schema's die al even heetten, mogen dat blijven.
-    private string? CheckName(string? name) =>
-        name?.Trim() is { Length: > 0 } text && text != _existing?.Name && _otherNames.Contains(text)
-            ? "Je hebt al een schema met deze naam."
-            : null;
 
     private static string? CheckLength(string? text, LengthUnit unit) =>
         unit == LengthUnit.Meters ? FieldChecks.BlockMeters(text) : FieldChecks.BlockTime(text);

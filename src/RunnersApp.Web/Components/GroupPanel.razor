@@ -4,9 +4,9 @@
 @inject RecordingSession Session
 @inject SiteClock Clock
 
-<section class="card stack" aria-label="Groepsloop">
-    @if (Session.Group is { } group)
-    {
+@if (Session.Group is { } group)
+{
+    <section class="card stack" aria-label="Groepsloop">
         <div class="row between">
             <div>
                 <h2>Groepsloop</h2>
@@ -14,32 +14,29 @@
             </div>
             <button class="button quiet" type="button" @onclick="InviteAsync">Link nog eens delen</button>
         </div>
-    }
-    else
-    {
-        @* Met een route is de kaart onderweg belangrijker: dan blijft de uitleg dicht tot je hem nodig hebt. *@
-        <details open="@(_isOpen || Session.Route is null)">
-            <summary>Samen lopen met een groep</summary>
-            <div class="stack">
-                <p>Stuur je groep een link met het schema@(Session.Route is null ? "" : ", de hele route") en de starttijd. Iedereen hoort het fluitje dan tegelijk. Pauzeren of een blok overslaan kan daarna niet meer.</p>
-                <div class="row"><button class="button" type="button" @onclick="InviteAsync">Groep uitnodigen</button></div>
-                @if (Session.Route is not null)
-                {
-                    <p class="muted small">Stuur hem alleen aan mensen die mogen weten waar je loopt, ook waar je begint en eindigt.</p>
-                }
-            </div>
-        </details>
-    }
-    @if (_message is not null)
-    {
-        <p class="small" role="status">@_message</p>
-    }
-</section>
+        @Message
+    </section>
+}
+else
+{
+    @* Met een route is de kaart onderweg belangrijker: dan blijft de uitleg dicht tot je hem nodig hebt. *@
+    <Fold Title="Samen lopen met een groep" StartsOpen="@(_isOpen || Session.Route is null)">
+        <p>Stuur je groep een link met het schema@(Session.Route is null ? "" : ", de hele route") en de starttijd. Iedereen hoort het fluitje dan tegelijk. Pauzeren of een blok overslaan kan daarna niet meer.</p>
+        <div class="row"><button class="button" type="button" @onclick="InviteAsync">Groep uitnodigen</button></div>
+        @if (Session.Route is not null)
+        {
+            <p class="muted small">Stuur hem alleen aan mensen die mogen weten waar je loopt, ook waar je begint en eindigt.</p>
+        }
+        @Message
+    </Fold>
+}
 
 @code {
     private Task<TimeSpan> _behind = Task.FromResult(TimeSpan.Zero);
     private string? _message;
     private bool _isOpen;
+
+    private RenderFragment? Message => _message is null ? null : @<p class="small" role="status">@_message</p>;
 
     // Vooraf, want een browser opent het deelmenu alleen vlak na de tik.
     protected override void OnInitialized() => _behind = Clock.GetBehindAsync();
