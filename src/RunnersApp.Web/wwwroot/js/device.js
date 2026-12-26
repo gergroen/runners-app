@@ -61,6 +61,20 @@ export async function copy(text) {
   }
 }
 
+// Tot wanneer er iets wordt ingedrukt. De klik komt net na het loslaten. Soms blijft het loslaten uit,
+// zoals bij een keuzelijst; na anderhalve seconde is het ook geen tik meer.
+let pressedUntil = 0;
+const pressFor = ms => () => pressedUntil = performance.now() + ms;
+document.addEventListener('pointerdown', pressFor(1500), true);
+document.addEventListener('pointerup', pressFor(50), true);
+document.addEventListener('pointercancel', pressFor(0), true);
+
+export async function released() {
+  while (performance.now() < pressedUntil) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
 export const focusFirstProblem = () => document.querySelector('[aria-invalid=true]')?.focus();
 
 export const download = (fileName, type, content) => save(new Blob([content], { type }), fileName);

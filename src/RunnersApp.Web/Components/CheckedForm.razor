@@ -14,9 +14,15 @@
 
     [Parameter] public string Class { get; set; } = "stack";
 
-    // Pas na het tekenen weet de browser welk veld niet klopt.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            // Het script houdt pas bij wat er wordt ingedrukt als het geladen is.
+            await Device.WaitForReleaseAsync();
+        }
+
+        // Pas na het tekenen weet de browser welk veld niet klopt.
         if (_hasProblem)
         {
             _hasProblem = false;

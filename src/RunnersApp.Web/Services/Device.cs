@@ -31,6 +31,9 @@ public sealed class Device(IJSRuntime js)
 
     public async Task<bool> ConfirmAsync(string question) => await js.InvokeAsync<bool>("confirm", question);
 
+    /// <summary>Wacht tot er niets meer wordt ingedrukt.</summary>
+    public async Task WaitForReleaseAsync() => await (await _module.Value).InvokeVoidAsync("released");
+
     /// <summary>Springt naar het eerste veld dat niet klopt.</summary>
     public async Task FocusFirstProblemAsync() => await (await _module.Value).InvokeVoidAsync("focusFirstProblem");
 

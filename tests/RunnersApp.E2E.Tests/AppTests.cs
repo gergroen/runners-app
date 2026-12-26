@@ -506,8 +506,9 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(problems).ToHaveCountAsync(0);
         await Expect(time).ToHaveValueAsync("1:30:00");
 
+        // Wie de knop rustig indrukt, is langer bezig dan de melding nodig heeft om te verschijnen.
         await start.FillAsync("2150-01-01T10:00");
-        await ClickAsync("Bewaren");
+        await save.ClickAsync(new() { Delay = 400 });
         await Expect(problems).ToHaveTextAsync("Dit moment moet nog komen. Kijk de datum en de tijd na.");
         await Expect(start).ToBeFocusedAsync();
         await start.FillAsync("2026-01-02T10:00");
@@ -517,9 +518,15 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
 
         // Een weggehaald blok houdt het bewaren niet tegen, en twee schema's heten nooit hetzelfde.
         await OpenAsync("schemas/nieuw");
+        await _page.SetViewportSizeAsync(320, 640);
+        var height = await PageHeightAsync();
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("kort");
         await ClickAsync("Bewaren");
         await Expect(problems).ToHaveCountAsync(1);
+
+        // Het overzicht geldt niet meer. Werd de pagina daar korter van, dan schoof de volgende knop weg onder de vinger.
+        await Expect(_page.GetByText("Je loopt:")).ToBeHiddenAsync();
+        Assert.InRange(await PageHeightAsync(), height, int.MaxValue);
         await ClickAsync("Blok 2 verwijderen");
         await ClickAsync("Bewaren");
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval", new() { Exact = true })).ToHaveCountAsync(1);
@@ -628,6 +635,8 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GotoAsync(site.Url + path);
         await WaitForAppAsync();
     }
+
+    private Task<int> PageHeightAsync() => _page.EvaluateAsync<int>("document.documentElement.scrollHeight");
 
     private async Task ReloadAsync()
     {

@@ -7,8 +7,8 @@
     {
         <CheckedForm Submitted="SaveAsync">
             <div class="pair">
-                <TextField Label="Rustig per km" @bind-Value="_easy" @bind-Value:after="ClearMessageAsync" Check="FieldChecks.Pace" IsTime placeholder="@Dutch.Duration(_standard.Easy)" />
-                <TextField Label="Tempo per km" @bind-Value="_fast" @bind-Value:after="ClearMessageAsync" Check="CheckFast" IsTime placeholder="@Dutch.Duration(_standard.Fast)" />
+                <TextField Label="Rustig per km" @bind-Value="_easy" Check="FieldChecks.Pace" IsTime placeholder="@Dutch.Duration(_standard.Easy)" />
+                <TextField Label="Tempo per km" @bind-Value="_fast" Check="CheckFast" IsTime placeholder="@Dutch.Duration(_standard.Fast)" />
             </div>
             <p class="muted small">Rustig geldt voor warming-up, herstel en cooling-down. Standaard is het @Dutch.Pace(_standard.Easy) rustig en @Dutch.Pace(_standard.Fast) in tempo@(_standard == PaceGuess.Default ? ". Heb je loopjes in de app, dan volgt de standaard je laatste loopjes." : ", naar je laatste loopjes.")</p>
             @if (_error is not null)
@@ -24,14 +24,13 @@
             </div>
             @if (_message is not null)
             {
-                <p class="message" role="status">@_message</p>
+                <p class="message @(HasChanges ? "outdated" : null)" role="status">@_message</p>
             }
         </CheckedForm>
     }
 </Fold>
 
 @code {
-    private readonly Lull _lull = new();
     private Fold? _fold;
     private PaceGuess _used = PaceGuess.Default;
     private PaceGuess _standard = PaceGuess.Default;
@@ -41,6 +40,9 @@
     private string? _fast;
     private string? _message;
     private string? _error;
+
+    /// <summary>Er staat iets anders dan bewaard is. Een melding van eerder geldt dan niet meer.</summary>
+    private bool HasChanges => (_easy, _fast) != (Dutch.Duration(_used.Easy), Dutch.Duration(_used.Fast));
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -88,15 +90,6 @@
         catch (StorageException e)
         {
             _error = e.Message;
-        }
-    }
-
-    private async Task ClearMessageAsync()
-    {
-        // Is er intussen bewaard, dan hoort de melding bij wat er nu staat.
-        if (await _lull.WaitAsync() && (_easy, _fast) != (Dutch.Duration(_used.Easy), Dutch.Duration(_used.Fast)))
-        {
-            _message = null;
         }
     }
 

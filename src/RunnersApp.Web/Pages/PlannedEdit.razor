@@ -213,7 +213,7 @@
 
     private async Task CheckPlaceAsync()
     {
-        if (await _lull.WaitAsync())
+        if (await _lull.WaitAsync(Device))
         {
             _shownPlace = _place;
         }

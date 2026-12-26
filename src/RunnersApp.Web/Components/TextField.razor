@@ -1,5 +1,6 @@
 @* Een invoerveld dat zelf zegt wat eraan schort, zodra de loper het heeft ingevuld. Hoort in een CheckedForm. *@
 @inherits InputBase<string?>
+@inject Device Device
 
 <div class="field @(Inline ? "inline" : null)">
     <label for="@_id">@Label</label>
@@ -121,7 +122,7 @@
 
     private async Task ShowSoonAsync()
     {
-        if (await _lull.WaitAsync() && _problem is not null)
+        if (await _lull.WaitAsync(Device) && _problem is not null)
         {
             _shown = _problem;
             StateHasChanged();

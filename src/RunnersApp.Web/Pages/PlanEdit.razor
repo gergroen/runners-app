@@ -95,7 +95,7 @@
             </div>
             @if (_overview is not null)
             {
-                <p class="small">@_overview</p>
+                <p class="small overview @(Overview is null ? "outdated" : null)">@_overview</p>
             }
         </CheckedForm>
     }
@@ -119,7 +119,10 @@
     private bool _loaded;
     private string? _saved;
 
-    /// <summary>De regel die er staat. Die loopt iets achter op <see cref="Overview"/>.</summary>
+    /// <summary>
+    /// De regel die er staat. Die loopt iets achter op <see cref="Overview"/>, en als er iets niet klopt is hij onzichtbaar maar
+    /// houdt hij zijn ruimte: een kortere pagina schuift weg onder de vinger die net een knop indrukt.
+    /// </summary>
     private string? _overview;
 
     [Parameter] public Guid? Id { get; set; }
@@ -191,9 +194,9 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_overview != Overview && await _lull.WaitAsync())
+        if (Overview is { } overview && overview != _overview && await _lull.WaitAsync(Device))
         {
-            _overview = Overview;
+            _overview = Overview ?? _overview;
             StateHasChanged();
         }
     }
