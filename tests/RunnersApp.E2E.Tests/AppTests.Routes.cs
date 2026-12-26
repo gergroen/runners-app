@@ -447,9 +447,9 @@ public sealed partial class AppTests
     [Fact]
     public async Task Weather_at_the_start_is_shown_only_after_it_is_turned_on()
     {
-        const string now = "Het weer nu: 11 graden, wind uit het zuidwesten, kracht 4 (matig). Komend uur: 1,2 mm regen.";
+        const string now = "Het weer nu: 11 graden, wind uit het zuidwesten, kracht 4 (matig). Komend uur: 1,5 mm regen.";
         await FakeMapAsync();
-        await FakeWeatherAsync(new Precipitation(1.2, 0));
+        await FakeWeatherAsync(new Precipitation(1.5, 0));
         await OpenAsync("routes/nieuw");
         await ClickAsync("Kaart aanzetten");
         await _page.GetByLabel("Of begin met een GPX-bestand").SetInputFilesAsync(GpxFile("Rondje plas", 5_310, withTime: false));
@@ -460,11 +460,11 @@ public sealed partial class AppTests
         Assert.DoesNotContain(_foreignRequests, IsWeather);
         await ClickAsync("Weer tonen");
         await Expect(_page.Locator(".weathermap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
-        await Expect(_page.GetByText("Bij de start van de route valt 7,2 mm regen.")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Bij de start van de route valt 9,0 mm regen.")).ToBeVisibleAsync();
 
         // Precies op het hele uur zijn het er 6, anders hoort het uur dat al begonnen is er ook bij.
         var chart = _page.GetByRole(AriaRole.Group, new() { Name = "Neerslag per uur" });
-        var hours = chart.GetByRole(AriaRole.Img, new() { NameRegex = new(@"^\d\d:00–\d\d:00: 1,2 mm regen$") });
+        var hours = chart.GetByRole(AriaRole.Img, new() { NameRegex = new(@"^\d\d:00–\d\d:00: 1,5 mm regen$") });
         Assert.InRange(await hours.CountAsync(), 6, 7);
 
         // Dezelfde plek vraagt de app niet nog eens op, en de weerdienst krijgt hem niet precies.
@@ -474,12 +474,17 @@ public sealed partial class AppTests
 
         await _page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" }).SelectOptionAsync("Geen");
         await ClickAsync("Weer op mijn locatie");
-        await Expect(_page.GetByText("Op je locatie valt 7,2 mm regen.")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Op je locatie valt 9,0 mm regen.")).ToBeVisibleAsync();
 
         // Deze pagina tekent zichzelf elke seconde opnieuw; wat je aanwijst, blijft staan.
         await hours.Nth(3).ClickAsync();
         await _page.WaitForTimeoutAsync(1_500);
-        await Expect(chart.Locator(".tip")).ToContainTextAsync("1,2 mm regen");
+        await Expect(chart.Locator(".tip")).ToContainTextAsync("1,5 mm regen");
+
+        // Deze staven komen tot de bovenkant van de as, en ook dan bedekt het vakje ze niet.
+        var tip = await chart.Locator(".tip rect").BoundingBoxAsync();
+        var bar = await chart.Locator(".current .bar").BoundingBoxAsync();
+        Assert.True(tip!.Y + tip.Height < bar!.Y, $"Het vakje eindigt op {tip.Y + tip.Height}, de staaf begint op {bar.Y}.");
 
         MapOffline = true;
         await ReloadAsync();

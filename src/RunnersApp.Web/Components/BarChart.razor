@@ -32,7 +32,7 @@
         @if (_active is { } active && active < Bars.Count)
         {
             <g class="tip" transform="translate(@N(TipLeft(active)) @N(TipTop(active)))">
-                <rect width="@TipWidth" height="34" rx="6" />
+                <rect width="@TipWidth" height="@TipHeight" rx="6" />
                 <text x="@(TipWidth / 2)" y="14" text-anchor="middle">@Bars[active].FullLabel</text>
                 <text class="value" x="@(TipWidth / 2)" y="27" text-anchor="middle">@Bars[active].ValueText</text>
             </g>
@@ -56,10 +56,14 @@
     public sealed record Bar(string Label, string FullLabel, double Value, string ValueText, string? Css = null);
 
     private const int Width = 360;
-    private const int Height = 190;
+    private const int Height = 206;
     private const int Left = 30;
-    private const int Top = 24;
-    private const int Bottom = 170;
+    private const int Bottom = 186;
+    private const int TipHeight = 34;
+
+    // Ook boven de hoogste staaf past het vakje, met wat lucht ertussen.
+    private const int Top = TipHeight + 6;
+
     [Parameter, EditorRequired]
     public required IReadOnlyList<Bar> Bars { get; set; }
 
@@ -126,7 +130,7 @@
     {
         var left = TipLeft(index);
         var highest = Bars.Where((_, i) => Center(i) > left - (Slot / 2) && Center(i) < left + TipWidth + (Slot / 2)).Max(b => b.Value);
-        return Math.Max(0, Y(highest) - 40);
+        return Y(highest) - Top;
     }
 
     private double Center(int index) => Left + ((index + 0.5) * Slot);
