@@ -71,9 +71,9 @@ Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het 
 
 ### Weer
 
-Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt verwachten: de temperatuur, de windrichting met windkracht (Beaufort) en wat er het komende uur valt, regen in mm en sneeuw in cm. De pijl wijst waar de wind heen waait, de letters zeggen waar hij vandaan komt. Daaronder, en bij Opnemen, staat de neerslag voor de komende 6 uur. Zonder route vraagt de app je locatie, maar pas als je op Weer op mijn locatie tikt.
+Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt verwachten: de temperatuur, de windrichting met windkracht (Beaufort) en wat er het komende uur valt, regen in mm en sneeuw in cm. De pijl wijst waar de wind heen waait, de letters zeggen waar hij vandaan komt. Daaronder, en bij Opnemen, staat een grafiek met de neerslag per uur voor de komende 6 uur. Zonder route vraagt de app je locatie, maar pas als je op Weer op mijn locatie tikt.
 
-De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat voor Nederland het model van het KNMI gebruikt. Dat model geeft de neerslag per uur; de app rekent die om naar uren vanaf nu ([WeatherForecast.cs](src/RunnersApp.Core/Weather/WeatherForecast.cs)). Het is dus geen buienradar: een korte bui kan eerder of later vallen. Zonder internet blijft een opgehaalde verwachting nog ongeveer 3 uur bruikbaar, zolang de app open blijft. Open-Meteo is gratis voor niet-commercieel gebruik.
+De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat voor Nederland het model van het KNMI gebruikt. Dat geeft de neerslag per uur, dus fijner is de grafiek niet. De neerslag voor het komende uur op de kaart rekent de app uit de twee uren waar dat in valt ([WeatherForecast.cs](src/RunnersApp.Core/Weather/WeatherForecast.cs)). Het is geen buienradar: een korte bui kan eerder of later vallen. Zonder internet blijft een opgehaalde verwachting nog ongeveer 3 uur bruikbaar, zolang de app open blijft. Open-Meteo is gratis voor niet-commercieel gebruik.
 
 ### Privacy
 

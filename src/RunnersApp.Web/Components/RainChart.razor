@@ -1,0 +1,46 @@
+@* De neerslag per uur, want fijner is de verwachting niet: regen in mm, en sneeuw in cm als er alleen sneeuw valt. *@
+<div class="stack hours">
+    <p class="muted small">@_caption</p>
+    @if (_hasRain && _hasSnow)
+    {
+        <ul class="legend small" aria-label="Kleuren in de grafiek">
+            <li><svg class="chart-key" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="3" /></svg>Regen</li>
+            <li><svg class="chart-key snow" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="3" /></svg>Sneeuw of natte sneeuw</li>
+        </ul>
+    }
+    <BarChart Bars="_bars" Title="Neerslag per uur" ValueHeader="Neerslag" SmallestStep="0.5" LowestTop="1.5" TipWidth="170" OldestFirst="true" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<PrecipitationHour> Hours { get; set; }
+
+    private IReadOnlyList<BarChart.Bar> _bars = [];
+    private bool _hasRain;
+    private bool _hasSnow;
+    private string _caption = "";
+
+    protected override void OnParametersSet()
+    {
+        _hasRain = Hours.Any(h => h.Amount.HasRain);
+        _hasSnow = Hours.Any(h => h.Amount.HasSnow);
+        _caption = (_hasRain, _hasSnow) switch
+        {
+            (true, true) => "Neerslag per uur in mm, sneeuw als gesmolten water",
+            (false, true) => "Sneeuw per uur in cm",
+            _ => "Regen per uur in mm",
+        };
+        _bars = [.. Hours.Select(ToBar)];
+    }
+
+    private BarChart.Bar ToBar(PrecipitationHour hour)
+    {
+        var (start, end, amount) = (hour.Start.ToLocalTime(), hour.End.ToLocalTime(), hour.Amount);
+        return new BarChart.Bar(
+            $"{start.Hour}–{end.Hour}",
+            $"{Dutch.Time(start)}–{Dutch.Time(end)}",
+            _hasRain ? amount.WaterMillimeters : amount.SnowCentimeters,
+            amount.Describe(),
+            amount.HasSnow ? "snow" : null);
+    }
+}

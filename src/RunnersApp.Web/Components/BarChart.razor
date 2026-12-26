@@ -5,7 +5,7 @@
         {
             <g>
                 <line class="@(tick == 0 ? "axis" : "grid")" x1="@Left" x2="@Width" y1="@N(Y(tick))" y2="@N(Y(tick))" />
-                <text x="@(Left - 5)" y="@N(Y(tick) + 3.5)" text-anchor="end">@Dutch.Number(tick)</text>
+                <text x="@(Left - 5)" y="@N(Y(tick) + 3.5)" text-anchor="end">@Dutch.Number(tick, _ticks[1] < 1 ? 1 : 0)</text>
             </g>
         }
         <g class="@(_active is null ? null : "dim")">
@@ -13,7 +13,7 @@
             {
                 var bar = Bars[i];
                 <g class="@(_active == i ? "current" : null)">
-                    <path class="bar" d="@BarPath(i)" />
+                    <path class="bar @bar.Css" d="@BarPath(i)" />
                     @if (i % LabelEvery == (Bars.Count - 1) % LabelEvery)
                     {
                         <g><text x="@N(Center(i))" y="@(Height - 4)" text-anchor="middle">@bar.Label</text></g>
@@ -31,7 +31,7 @@
         }
         @if (_active is { } active && active < Bars.Count)
         {
-            <g class="tip" transform="translate(@N(Math.Clamp(Center(active) - (TipWidth / 2), 0, Width - TipWidth)) @N(Math.Max(0, Y(Bars[active].Value) - 40)))">
+            <g class="tip" transform="translate(@N(TipLeft(active)) @N(TipTop(active)))">
                 <rect width="@TipWidth" height="34" rx="6" />
                 <text x="@(TipWidth / 2)" y="14" text-anchor="middle">@Bars[active].FullLabel</text>
                 <text class="value" x="@(TipWidth / 2)" y="27" text-anchor="middle">@Bars[active].ValueText</text>
@@ -43,7 +43,7 @@
         <table>
             <thead><tr><th scope="col">Periode</th><th scope="col">@ValueHeader</th></tr></thead>
             <tbody>
-                @foreach (var bar in Bars.Reverse())
+                @foreach (var bar in (OldestFirst ? Bars : Bars.Reverse()))
                 {
                     <tr><td>@bar.FullLabel</td><td>@bar.ValueText</td></tr>
                 }
@@ -53,15 +53,13 @@
 </div>
 
 @code {
-    public sealed record Bar(string Label, string FullLabel, double Value, string ValueText);
+    public sealed record Bar(string Label, string FullLabel, double Value, string ValueText, string? Css = null);
 
     private const int Width = 360;
     private const int Height = 190;
     private const int Left = 30;
     private const int Top = 24;
     private const int Bottom = 170;
-    private const int TipWidth = 130;
-
     [Parameter, EditorRequired]
     public required IReadOnlyList<Bar> Bars { get; set; }
 
@@ -74,29 +72,61 @@
     [Parameter]
     public int LabelEvery { get; set; } = 1;
 
+    /// <summary>De kleinste stap op de as; voor kilometers alleen hele.</summary>
+    [Parameter]
+    public double SmallestStep { get; set; } = 1;
+
+    /// <summary>Zo ver loopt de as in elk geval, anders lijkt weinig al snel veel.</summary>
+    [Parameter]
+    public double LowestTop { get; set; }
+
+    [Parameter]
+    public int TipWidth { get; set; } = 130;
+
+    /// <summary>De volgorde in de tabel.</summary>
+    [Parameter]
+    public bool OldestFirst { get; set; }
+
     private int? _active;
+    private IReadOnlyList<Bar> _shown = [];
     private double[] _ticks = [0];
 
     private double Slot => (double)(Width - Left) / Bars.Count;
 
     protected override void OnParametersSet()
     {
-        _active = null;
-        var highest = Bars.Count == 0 ? 0 : Bars.Max(b => b.Value);
+        // De pagina eromheen kan elke seconde opnieuw tekenen; wat de loper aanwijst, blijft dan staan.
+        if (Bars.Count > 0 && Bars.SequenceEqual(_shown))
+        {
+            return;
+        }
+
+        (_active, _shown) = (null, Bars);
+        var highest = Math.Max(LowestTop, Bars.Count == 0 ? 0 : Bars.Max(b => b.Value));
         var step = NiceStep(highest / 3);
-        _ticks = [.. Enumerable.Range(0, Math.Max(2, (int)Math.Ceiling(highest / step) + 1)).Select(i => i * step)];
+        _ticks = [.. Enumerable.Range(0, Math.Max(2, (int)Math.Ceiling((highest / step) - 1e-9) + 1)).Select(i => i * step)];
     }
 
-    // 1, 2 of 5 maal een macht van tien, en nooit kleiner dan hele kilometers.
-    private static double NiceStep(double raw)
+    // 1, 2 of 5 maal een macht van tien.
+    private double NiceStep(double raw)
     {
-        if (raw <= 1)
+        if (raw <= SmallestStep)
         {
-            return 1;
+            return SmallestStep;
         }
 
         var power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
         return new[] { 1, 2, 5, 10 }.Select(f => f * power).First(s => s >= raw - 1e-9);
+    }
+
+    private double TipLeft(int index) => Math.Clamp(Center(index) - (TipWidth / 2), 0, Width - TipWidth);
+
+    /// <summary>Boven alle staven waar het vakje overheen valt, zodat het er geen bedekt.</summary>
+    private double TipTop(int index)
+    {
+        var left = TipLeft(index);
+        var highest = Bars.Where((_, i) => Center(i) > left - (Slot / 2) && Center(i) < left + TipWidth + (Slot / 2)).Max(b => b.Value);
+        return Math.Max(0, Y(highest) - 40);
     }
 
     private double Center(int index) => Left + ((index + 0.5) * Slot);

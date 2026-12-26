@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using RunnersApp.Core.Tracks;
 using RunnersApp.Core.Weather;
 
@@ -21,13 +22,13 @@ public class WeatherTests
     {
         var forecast = Read(new Precipitation(1.2, 0));
 
-        var now = forecast.At(Start.AddMinutes(6));
-        Assert.Equal(Start, now.Time);
-        Assert.Equal(11.3, now.Temperature);
-        Assert.Equal(new Wind(6.3, 221), now.Wind);
+        Assert.Equal(new WeatherStep(Start, 11.3, new Wind(6.3, 221)), forecast.At(Start.AddMinutes(6)));
         Assert.Equal(Start.AddMinutes(15), forecast.At(Start.AddMinutes(8)).Time);
-        Assert.True(forecast.Covers(Start, Start.AddHours(9)));
-        Assert.False(forecast.Covers(Start, Start.AddHours(9).AddSeconds(1)));
+
+        var end = new DateTimeOffset(2026, 12, 26, 18, 0, 0, TimeSpan.Zero);
+        Assert.True(forecast.Covers(Start, end));
+        Assert.False(forecast.Covers(Start, end.AddSeconds(1)));
+        Assert.False(forecast.Covers(Start.AddHours(-2), end));
     }
 
     [Theory]
@@ -36,29 +37,48 @@ public class WeatherTests
     [InlineData("{}")]
     [InlineData("[]")]
     [InlineData("""{"reason":"Latitude must be in range of -90 to 90°.","error":true}""")]
-    [InlineData("""{"minutely_15":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[],"snowfall":[]}}""")]
-    [InlineData("""{"minutely_15":{"time":[1798274700],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[],"precipitation":[],"snowfall":[]}}""")]
-    [InlineData("""{"minutely_15":{"time":[1798274700],"temperature_2m":[null],"wind_speed_10m":[1],"wind_direction_10m":[1],"precipitation":[0],"snowfall":[0]}}""")]
-    [InlineData("""{"minutely_15":{"time":[9223372036854775807],"temperature_2m":[1],"wind_speed_10m":[1],"wind_direction_10m":[1],"precipitation":[0],"snowfall":[0]}}""")]
+    [InlineData("""{"minutely_15":{"time":[],"temperature_2m":[],"wind_speed_10m":[],"wind_direction_10m":[]},"hourly":{"time":[],"precipitation":[],"snowfall":[]}}""")]
     public void Unexpected_answers_are_reported(string json) =>
         Assert.Throws<WeatherException>(() => OpenMeteo.Read(WeatherFiles.Bytes(json)));
+
+    [Theory]
+    [InlineData(@"""temperature_2m"":\[[^,]+", @"""temperature_2m"":[null")]
+    [InlineData(@"""wind_speed_10m"":\[[^\]]+", @"""wind_speed_10m"":[1")]
+    [InlineData(@"""precipitation"":\[[^,]+", @"""precipitation"":[null")]
+    [InlineData(@"""snowfall"":\[[^\]]+", @"""snowfall"":[0")]
+    [InlineData(@"""time"":\[[^,]+", @"""time"":[9223372036854775807")]
+    [InlineData(@"""hourly""", @"""daily""")]
+    public void Incomplete_answers_are_reported(string part, string replacement)
+    {
+        var json = WeatherFiles.Forecast(Start);
+        var broken = Regex.Replace(json, part, replacement);
+
+        Assert.NotEqual(json, broken);
+        Assert.Throws<WeatherException>(() => OpenMeteo.Read(WeatherFiles.Bytes(broken)));
+    }
 
     [Fact]
     public void Rain_is_counted_from_now_and_not_per_clock_hour()
     {
-        var forecast = Read(new Precipitation(2, 0), new Precipitation(4, 0), default, new Precipitation(0, 0));
+        var forecast = Read(new Precipitation(2, 0), new Precipitation(4, 0));
 
-        Assert.Equal(2, forecast.Between(Start, Start.AddHours(1)).WaterMillimeters, 6);
+        // Om 8:45: nog een kwartier van het eerste uur, en drie kwartier van het tweede.
+        Assert.Equal((2 * 0.25) + (4 * 0.75), forecast.Between(Start, Start.AddHours(1)).WaterMillimeters, 6);
+        Assert.Equal((2 * 0.25) + 4, forecast.Between(Start, Start.AddHours(6)).WaterMillimeters, 6);
+        Assert.True(forecast.Between(Start.AddHours(2), Start.AddHours(8)).IsDry);
+    }
 
-        // Na 6 minuten: 54 minuten van het eerste uur en 6 van het tweede.
-        var hours = forecast.Hours(Start.AddMinutes(6), 6);
-        Assert.Equal(6, hours.Count);
-        Assert.Equal((2 * 0.9) + (4 * 0.1), hours[0].Precipitation.WaterMillimeters, 6);
-        Assert.Equal(4 * 0.9, hours[1].Precipitation.WaterMillimeters, 6);
-        Assert.True(hours[2].Precipitation.IsDry);
-        Assert.Equal(Start.AddMinutes(6), hours[0].From);
-        Assert.Equal(hours[0].To, hours[1].From);
-        Assert.Equal(Start.AddMinutes(366), hours[^1].To);
+    [Fact]
+    public void Hours_cover_the_whole_period()
+    {
+        var forecast = Read(new Precipitation(2, 0), new Precipitation(4, 0));
+
+        // Het uur van nu is al begonnen, en het laatste loopt nog even door.
+        var hours = forecast.Hours(Start, Start.AddHours(6));
+        Assert.Equal([2, 4, 0, 0, 0, 0, 0], hours.Select(h => h.Amount.WaterMillimeters));
+        Assert.Equal(Start.AddMinutes(-45), hours[0].Start);
+        Assert.Equal(Start.AddMinutes(375), hours[^1].End);
+        Assert.Equal(6, forecast.Hours(hours[1].Start, hours[^1].End).Count);
     }
 
     [Theory]

@@ -25,24 +25,10 @@
                 <p>@(Place is null ? "Op je locatie" : "Bij de start van de route") @(total.IsDry ? "blijft het droog" : $"valt {total.Describe()}").</p>
                 @if (!total.IsDry)
                 {
-                    var hours = report.Forecast.Hours(Now, LocalWeather.HoursAhead);
-                    var scale = Math.Max(MinScale, hours.Max(h => h.Precipitation.WaterMillimeters));
-                    <table class="rain">
-                        <thead><tr><th scope="col">Tijd</th><th scope="col" colspan="2">Neerslag</th></tr></thead>
-                        <tbody>
-                            @foreach (var hour in hours)
-                            {
-                                <tr>
-                                    <td>@Dutch.Time(hour.From.ToLocalTime())–@Dutch.Time(hour.To.ToLocalTime())</td>
-                                    <td><svg aria-hidden="true"><rect width="@Percent(hour.Precipitation.WaterMillimeters / scale)" height="12" rx="3" /></svg></td>
-                                    <td><PrecipitationAmount Value="hour.Precipitation" /></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <RainChart Hours="report.Forecast.Hours(Now, Now.AddHours(LocalWeather.HoursAhead))" />
                 }
                 <p class="muted small">
-                    Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), opgehaald om @Dutch.Time(report.FetchedAt.ToLocalTime()) en omgerekend naar uren vanaf nu.
+                    Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), opgehaald om @Dutch.Time(report.FetchedAt.ToLocalTime()).
                 </p>
             }
             else if (Spot is not { } spot)
@@ -67,9 +53,6 @@
 }
 
 @code {
-    /// <summary>Met minder dan dit in een uur lijkt motregen een wolkbreuk.</summary>
-    private const double MinScale = 2;
-
     private TrackPoint? _here;
     private bool _locating;
     private string? _problem;
@@ -96,6 +79,4 @@
 
         await LoadAsync();
     }
-
-    private static string Percent(double part) => string.Create(CultureInfo.InvariantCulture, $"{part * 100:0.#}%");
 }

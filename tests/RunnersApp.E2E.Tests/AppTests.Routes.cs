@@ -461,8 +461,11 @@ public sealed partial class AppTests
         await ClickAsync("Weer tonen");
         await Expect(_page.Locator(".weathermap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
         await Expect(_page.GetByText("Bij de start van de route valt 7,2 mm regen.")).ToBeVisibleAsync();
-        await Expect(_page.Locator("table.rain tbody tr")).ToHaveCountAsync(6);
-        await Expect(_page.Locator("table.rain tbody tr").First).ToContainTextAsync("1,2 mm");
+
+        // Precies op het hele uur zijn het er 6, anders hoort het uur dat al begonnen is er ook bij.
+        var chart = _page.GetByRole(AriaRole.Group, new() { Name = "Neerslag per uur" });
+        var hours = chart.GetByRole(AriaRole.Img, new() { NameRegex = new(@"^\d\d:00–\d\d:00: 1,2 mm regen$") });
+        Assert.InRange(await hours.CountAsync(), 6, 7);
 
         // Dezelfde plek vraagt de app niet nog eens op, en de weerdienst krijgt hem niet precies.
         await ClickLinkAsync("Route lopen");
@@ -472,6 +475,11 @@ public sealed partial class AppTests
         await _page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" }).SelectOptionAsync("Geen");
         await ClickAsync("Weer op mijn locatie");
         await Expect(_page.GetByText("Op je locatie valt 7,2 mm regen.")).ToBeVisibleAsync();
+
+        // Deze pagina tekent zichzelf elke seconde opnieuw; wat je aanwijst, blijft staan.
+        await hours.Nth(3).ClickAsync();
+        await _page.WaitForTimeoutAsync(1_500);
+        await Expect(chart.Locator(".tip")).ToContainTextAsync("1,2 mm regen");
 
         MapOffline = true;
         await ReloadAsync();
@@ -519,13 +527,11 @@ public sealed partial class AppTests
         _weatherAllowed = true;
         await _context.RouteAsync(new Regex(@"^https://api\.open-meteo\.com/"), route =>
         {
-            var quarter = TimeSpan.FromMinutes(15).Ticks;
-            var start = new DateTimeOffset(DateTimeOffset.UtcNow.Ticks / quarter * quarter, TimeSpan.Zero);
             return MapOffline
                 ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
                 : route.FulfillAsync(new()
                 {
-                    BodyBytes = WeatherFiles.Bytes(WeatherFiles.Forecast(start, [.. Enumerable.Repeat(perHour, 9)])),
+                    BodyBytes = WeatherFiles.Bytes(WeatherFiles.Forecast(DateTimeOffset.UtcNow, [.. Enumerable.Repeat(perHour, 10)])),
                     ContentType = "application/json",
                     Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
                 });
