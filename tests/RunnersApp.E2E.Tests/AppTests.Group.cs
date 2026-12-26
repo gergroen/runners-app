@@ -26,7 +26,12 @@ public sealed partial class AppTests
         await _page.GetByLabel("Intervalschema op de kaart").SelectOptionAsync("Samen snel");
         await ClickLinkAsync("Route lopen");
         await Expect(_page.GetByText("Nodig die uit zodra je gestart bent.")).ToBeVisibleAsync();
+
+        // Starten kan altijd meteen, hoe lang de keuzes en de kaart ook zijn.
+        await Expect(Button("Start")).ToBeInViewportAsync(new() { Ratio = 1 });
         await ClickAsync("Start");
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeInViewportAsync();
+        await _page.GetByText("Samen lopen met een groep").ClickAsync();
 
         // Wie het deelmenu sluit zonder te delen, loopt gewoon alleen verder.
         await _page.EvaluateAsync("window.closeShareMenu = true");
@@ -116,7 +121,7 @@ public sealed partial class AppTests
         await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Deze link werkt niet", new() { Timeout = 15_000 });
         await page.GetByLabel("Link").FillAsync("Kom je ook?");
         await page.GetByRole(AriaRole.Button, new() { Name = "Openen" }).ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Hierin staat geen link van een groepsloop");
+        await Expect(page.GetByText("Hierin staat geen link van een groepsloop.")).ToBeVisibleAsync();
         await page.GetByLabel("Link").FillAsync($"{text}\n{link}");
         await page.GetByRole(AriaRole.Button, new() { Name = "Openen" }).ClickAsync();
         await page.GetByLabel("Loop ook opnemen").UncheckAsync();

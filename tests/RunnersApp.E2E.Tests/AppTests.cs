@@ -134,7 +134,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await OpenAsync();
         await WaitForOfflineAsync();
         await ReloadAsync();
-        await Expect(Heading("Deze week")).ToBeVisibleAsync();
+        await Expect(Heading("Overzicht")).ToBeVisibleAsync();
 
         // Bootst na wat Android doet bij delen: een formulier posten naar het share_target.
         await _page.EvaluateAsync(
@@ -243,8 +243,10 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
         await first.GetByLabel("Lengte").FillAsync("0:05");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Blok 1: vul de afstand in meters in");
+        await Expect(first.GetByText("Vul meters in, van 50 tot 50.000.")).ToBeVisibleAsync();
+        await Expect(first.GetByLabel("Lengte")).ToBeFocusedAsync();
         await first.GetByLabel("Gemeten in").SelectOptionAsync("tijd");
+        await Expect(first.Locator(".problem")).ToHaveCountAsync(0);
         await first.GetByLabel("Doeltempo").FillAsync("4:30");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Bewaren" }).ClickAsync();
@@ -402,10 +404,64 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByText("Alles is gewist.")).ToBeVisibleAsync();
 
         await _page.GetByLabel("Back-up terugzetten").SetInputFilesAsync(file);
-        await Expect(_page.GetByText("1 activiteiten, 0 routes en 0 schema's teruggezet.")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("1 activiteit, 0 routes en 0 schema's teruggezet.")).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Activiteiten" }).ClickAsync();
         await _page.GetByRole(AriaRole.Link, new() { Name = "Kerstloop" }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Kerstloop" })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Fields_say_what_is_wrong_and_hold_back_saving()
+    {
+        await OpenAsync("activiteiten/nieuw");
+        var (start, distance, time) = (_page.GetByLabel("Datum en tijd"), _page.GetByLabel("Afstand (km)"), _page.GetByLabel("Tijd (u:mm:ss of mm:ss)"));
+        var problems = _page.Locator(".problem");
+        await ClickAsync("Bewaren");
+        await Expect(problems).ToHaveTextAsync(["Vul de afstand in kilometers in, bijvoorbeeld 10,5.", "Vul de tijd in als u:mm:ss of mm:ss, bijvoorbeeld 52:30."]);
+        await Expect(distance).ToBeFocusedAsync();
+        await Expect(distance).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(distance).ToHaveAccessibleDescriptionAsync("Vul de afstand in kilometers in, bijvoorbeeld 10,5.");
+
+        // Een melding verdwijnt tijdens het typen, zodra het klopt.
+        await distance.PressSequentiallyAsync("15");
+        await Expect(problems).ToHaveCountAsync(1);
+        await time.FillAsync("1:30");
+        await Expect(problems).ToHaveTextAsync("Dat is 0:06 /km, en zo snel loopt niemand. Bedoel je 1:30:00?");
+
+        // De tijd hangt van de afstand af, dus die kijkt mee.
+        await distance.FillAsync("0,5");
+        await distance.BlurAsync();
+        await Expect(problems).ToHaveCountAsync(0);
+        await distance.FillAsync("15");
+        await distance.BlurAsync();
+        await Expect(problems).ToHaveCountAsync(1);
+        await time.FillAsync("1:30:00");
+        await Expect(problems).ToHaveCountAsync(0);
+
+        await start.FillAsync("2150-01-01T10:00");
+        await ClickAsync("Bewaren");
+        await Expect(problems).ToHaveTextAsync("Dit moment moet nog komen. Kijk de datum en de tijd na.");
+        await Expect(start).ToBeFocusedAsync();
+        await start.FillAsync("2026-01-02T10:00");
+        await ClickAsync("Bewaren");
+        await Expect(Heading("Duurloop")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("vr 2 jan 2026, 10:00")).ToBeVisibleAsync();
+
+        // Een weggehaald blok houdt het bewaren niet tegen, en twee schema's heten nooit hetzelfde.
+        await OpenAsync("schemas/nieuw");
+        await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("kort");
+        await ClickAsync("Bewaren");
+        await Expect(problems).ToHaveCountAsync(1);
+        await ClickAsync("Blok 2 verwijderen");
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval", new() { Exact = true })).ToHaveCountAsync(1);
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Nieuw schema" }).ClickAsync();
+        await _page.GetByLabel("Naam").FillAsync("interval");
+        await ClickAsync("Bewaren");
+        await Expect(problems).ToHaveTextAsync("Je hebt al een schema met deze naam.");
+        await _page.GetByLabel("Naam").FillAsync("");
+        await ClickAsync("Bewaren");
+        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval 2", new() { Exact = true })).ToHaveCountAsync(1);
     }
 
     [Fact]

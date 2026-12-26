@@ -394,7 +394,7 @@ public sealed partial class AppTests
         await Expect(_page.GetByText("Heb je ze omgedraaid?")).ToBeVisibleAsync();
         await easy.FillAsync("hard");
         await ClickAsync("Tempo's bewaren");
-        await Expect(_page.GetByText("Vul een tempo in als minuten per kilometer")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Vul minuten per kilometer in")).ToBeVisibleAsync();
         await easy.FillAsync("5:00");
         await fast.FillAsync("4:00");
         await ClickAsync("Tempo's bewaren");
@@ -421,6 +421,7 @@ public sealed partial class AppTests
         await Expect(blocks.Nth(1)).ToHaveTextAsync("Herstel 1:00: van 0,25 tot 0,45 km");
 
         await ClickLinkAsync("Tempo's aanpassen");
+        await Expect(easy).ToBeInViewportAsync();
         await Expect(easy).ToHaveValueAsync("5:00");
         await Expect(fast).ToHaveValueAsync("4:00");
         await ClickAsync("Standaard gebruiken");

@@ -56,6 +56,8 @@ export async function copy(text) {
   }
 }
 
+export const focusFirstProblem = () => document.querySelector('[aria-invalid=true]')?.focus();
+
 export const download = (fileName, type, content) => save(new Blob([content], { type }), fileName);
 
 export const downloadImage = async (fileName, svg) => save(await toPng(svg), fileName);

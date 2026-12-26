@@ -86,7 +86,7 @@
 
     private RenderFragment Card(Item item) =>
         @<li class="card stack" @key="item">
-            <label class="field"><span>Naam</span><input type="text" @bind="item.Name" maxlength="100" /></label>
+            <label class="field"><span>Naam</span><input type="text" @bind="item.Name" maxlength="100" placeholder="@item.DefaultName" /></label>
             <p class="muted small">
                 @(item.StartedAt is { } start ? $"Activiteit van {Dutch.DateTime(start)}" : "Route") · @Dutch.Kilometers(item.Workout.DistanceMeters)
             </p>
@@ -175,9 +175,11 @@
         DateTimeOffset? startedAt = workout.StartedAt is { } start ? TimeZoneInfo.ConvertTime(start, TimeZoneInfo.Local) : null;
         var duplicate = startedAt is { } time
             && (_existing.Any(a => IsSame(a.StartedAt, a.DistanceMeters)) || _items.Exists(i => i.StartedAt is { } other && IsSame(other, i.Workout.DistanceMeters)));
+        var name = string.IsNullOrWhiteSpace(workout.Name) ? startedAt is { } local ? Dutch.RunName(local) : "Route" : workout.Name;
         _items.Add(new Item
         {
-            Name = workout.Name ?? (startedAt is { } local ? Dutch.RunName(local) : "Route"),
+            Name = name,
+            DefaultName = name,
             Workout = workout,
             StartedAt = startedAt,
             Duplicate = duplicate,
@@ -202,7 +204,7 @@
             foreach (var item in selected)
             {
                 await ShowProgressAsync($"Bewaren… {selected.IndexOf(item) + 1} van {selected.Count}");
-                var name = string.IsNullOrWhiteSpace(item.Name) ? "Zonder naam" : item.Name.Trim();
+                var name = string.IsNullOrWhiteSpace(item.Name) ? item.DefaultName : item.Name.Trim();
                 var track = await item.Workout.LoadTrackAsync();
                 if (item.StartedAt is not null)
                 {
@@ -266,6 +268,9 @@
     private sealed class Item
     {
         public required string Name { get; set; }
+
+        /// <summary>Wat het wordt als de loper het veld leegmaakt.</summary>
+        public required string DefaultName { get; init; }
 
         public required Workout Workout { get; init; }
 

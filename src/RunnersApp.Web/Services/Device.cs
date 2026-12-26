@@ -31,6 +31,9 @@ public sealed class Device(IJSRuntime js)
 
     public async Task<bool> ConfirmAsync(string question) => await js.InvokeAsync<bool>("confirm", question);
 
+    /// <summary>Springt naar het eerste veld dat niet klopt.</summary>
+    public async Task FocusFirstProblemAsync() => await (await _module.Value).InvokeVoidAsync("focusFirstProblem");
+
     /// <summary>Neemt de gekozen bestanden over uit een <c>input type="file"</c>, zonder ze al te lezen.</summary>
     public async Task<PickedFile[]> TakeFilesAsync(ElementReference input) =>
         await (await _module.Value).InvokeAsync<PickedFile[]>("takeFiles", input);

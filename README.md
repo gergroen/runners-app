@@ -46,7 +46,7 @@ Aan het fluitje hoor je wat er komt: een keer lang is tempo, twee keer kort is r
 
 ### Samen lopen
 
-Start een schema en tik op Groep uitnodigen. De app maakt een link met het schema, de route die je volgt en het moment waarop je begon. Wie hem opent en op Meedoen tikt, haakt in bij het blok waar de groep dan is. Er komt geen server aan te pas: elke telefoon rekent uit de starttijd zelf uit wanneer het fluitje klinkt ([GroupRun.cs](src/RunnersApp.Core/Sharing/GroupRun.cs)). Internet is alleen nodig om de link te versturen en te openen.
+Start een schema en tik onder Samen lopen met een groep op Groep uitnodigen. De app maakt een link met het schema, de route die je volgt en het moment waarop je begon. Wie hem opent en op Meedoen tikt, haakt in bij het blok waar de groep dan is. Er komt geen server aan te pas: elke telefoon rekent uit de starttijd zelf uit wanneer het fluitje klinkt ([GroupRun.cs](src/RunnersApp.Core/Sharing/GroupRun.cs)). Internet is alleen nodig om de link te versturen en te openen.
 
 Daarom gelden er een paar regels. Een schema met blokken op afstand kan niet, want die duren voor iedereen anders lang. En in een groep kun je niet pauzeren of een blok overslaan; stoppen kan wel. Valt de app weg, dan haak je met Verder weer in waar de groep dan is.
 

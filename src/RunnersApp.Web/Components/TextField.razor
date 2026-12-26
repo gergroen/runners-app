@@ -1,0 +1,117 @@
+@* Een invoerveld dat zelf zegt wat eraan schort, zodra de loper het heeft ingevuld. Hoort in een CheckedForm. *@
+@inherits InputBase<string?>
+
+<div class="field">
+    <label for="@_id">@Label</label>
+    <input @attributes="AdditionalAttributes" id="@_id" type="@Type" class="@CssClass" value="@CurrentValue" autocomplete="off"
+           aria-describedby="@(_shown is null ? null : ProblemId)" @onchange="e => CurrentValue = e.Value as string" @oninput="Correct" />
+    @if (_shown is not null)
+    {
+        <p class="problem" id="@ProblemId">@_shown</p>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Een melding schuift de rest van het formulier op. Komt hij meteen, dan schuift Bewaren weg onder de vinger die er net op drukt,
+    /// en gaat die tik verloren.
+    /// </summary>
+    private static readonly TimeSpan ShowAfter = TimeSpan.FromMilliseconds(250);
+
+    private readonly string _id = $"veld-{Guid.NewGuid():N}";
+    private ValidationMessageStore _messages = null!;
+    private string? _problem;
+    private string? _shown;
+    private bool _isChecked;
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter] public string Type { get; set; } = "text";
+
+    /// <summary>Zegt wat er schort aan de waarde, of <c>null</c> als die klopt.</summary>
+    [Parameter] public Func<string?, string?>? Check { get; set; }
+
+    private string ProblemId => $"{_id}-fout";
+
+    protected override void OnInitialized()
+    {
+        _messages = new ValidationMessageStore(EditContext);
+        EditContext.OnValidationRequested += OnValidationRequested;
+        EditContext.OnFieldChanged += OnFieldChanged;
+    }
+
+    protected override bool TryParseValueFromString(string? value, out string? result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        (result, validationErrorMessage) = (value, null);
+        return true;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        EditContext.OnValidationRequested -= OnValidationRequested;
+        EditContext.OnFieldChanged -= OnFieldChanged;
+
+        // Een blok dat weg is, mag het bewaren niet meer tegenhouden.
+        _messages.Clear();
+        base.Dispose(disposing);
+    }
+
+    // Pas klagen als de loper klaar is met typen, maar de melding meteen weghalen als het klopt.
+    private void Correct(ChangeEventArgs e)
+    {
+        if (_problem is not null)
+        {
+            CurrentValue = e.Value as string;
+        }
+    }
+
+    private void OnValidationRequested(object? sender, ValidationRequestedEventArgs e)
+    {
+        Validate();
+        _shown = _problem;
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        if (e.FieldIdentifier.Equals(FieldIdentifier))
+        {
+            Validate();
+        }
+    }
+
+    // Ook na een ander veld: of een tijd klopt, hangt af van de afstand.
+    protected override void OnParametersSet()
+    {
+        if (_isChecked)
+        {
+            Validate();
+        }
+    }
+
+    private void Validate()
+    {
+        _isChecked = true;
+        var problem = Check?.Invoke(CurrentValue);
+        if (problem == _problem)
+        {
+            return;
+        }
+
+        _problem = problem;
+        _messages.Clear();
+        if (problem is not null)
+        {
+            _messages.Add(FieldIdentifier, problem);
+        }
+
+        EditContext.NotifyValidationStateChanged();
+        _ = ShowSoonAsync();
+    }
+
+    private async Task ShowSoonAsync()
+    {
+        await Task.Delay(ShowAfter);
+        _shown = _problem;
+        StateHasChanged();
+    }
+}

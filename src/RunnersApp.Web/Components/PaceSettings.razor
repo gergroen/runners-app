@@ -1,15 +1,15 @@
 @* Het tempo waarmee de app blokken op tijd omrekent naar een afstand op de routekaart. *@
 @inject RunnersData Data
 
-<section class="card stack">
+<section class="card stack" id="tempo">
     <h2>Geschat tempo</h2>
     <p>Op de routekaart schat de app hoe ver je komt in een blok op tijd. Heeft een blok geen doeltempo, dan rekent hij met deze tempo's.</p>
     @if (_loaded)
     {
-        <form class="stack" @onsubmit="SaveAsync">
+        <CheckedForm Submitted="SaveAsync">
             <div class="pair">
-                <label class="field"><span>Rustig per km</span><input type="text" @bind="_easy" placeholder="@Dutch.Duration(_standard.Easy)" /></label>
-                <label class="field"><span>Tempo per km</span><input type="text" @bind="_fast" placeholder="@Dutch.Duration(_standard.Fast)" /></label>
+                <TextField Label="Rustig per km" @bind-Value="_easy" @bind-Value:after="() => _message = null" Check="FieldChecks.Pace" placeholder="@Dutch.Duration(_standard.Easy)" />
+                <TextField Label="Tempo per km" @bind-Value="_fast" @bind-Value:after="() => _message = null" Check="CheckFast" placeholder="@Dutch.Duration(_standard.Fast)" />
             </div>
             <p class="muted small">Rustig geldt voor warming-up, herstel en cooling-down. Standaard is het @Dutch.Pace(_standard.Easy) rustig en @Dutch.Pace(_standard.Fast) in tempo@(_standard == PaceGuess.Default ? ". Heb je loopjes in de app, dan volgt de standaard je laatste loopjes." : ", naar je laatste loopjes.")</p>
             @if (_error is not null)
@@ -27,7 +27,7 @@
                     <button class="button quiet" type="button" @onclick="() => StoreAsync(null)">Standaard gebruiken</button>
                 }
             </div>
-        </form>
+        </CheckedForm>
     }
 </section>
 
@@ -53,22 +53,19 @@
 
     private async Task SaveAsync()
     {
-        (_message, _error) = (null, null);
-        if (!TryRead(_easy, _standard.Easy, out var easy) || !TryRead(_fast, _standard.Fast, out var fast))
-        {
-            _error = "Vul een tempo in als minuten per kilometer, bijvoorbeeld 5:30.";
-        }
-        else if (fast > easy)
-        {
-            _error = "Tempo hoort sneller te zijn dan rustig. Heb je ze omgedraaid?";
-        }
-        else
+        if (TryRead(_easy, _standard.Easy, out var easy) && TryRead(_fast, _standard.Fast, out var fast))
         {
             // Niets veranderd: dan blijft de standaard meelopen met je laatste loopjes.
             var paces = new PaceGuess(easy, fast);
             await StoreAsync(paces == _standard ? null : paces);
         }
     }
+
+    private string? CheckFast(string? text) =>
+        FieldChecks.Pace(text) is { } problem ? problem
+        : TryRead(_easy, _standard.Easy, out var easy) && TryRead(text, _standard.Fast, out var fast) && fast > easy
+            ? "Dit hoort sneller te zijn dan rustig. Heb je ze omgedraaid?"
+            : null;
 
     private async Task StoreAsync(PaceGuess? paces)
     {

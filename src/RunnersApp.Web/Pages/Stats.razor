@@ -5,7 +5,16 @@
 
 <div class="page">
     <h1 tabindex="-1">Statistieken</h1>
-    @if (_activities is not null)
+    @if (_activities is { Count: 0 })
+    {
+        <p class="muted">Nog niets om op te tellen. Neem een loop op, importeer je loops of voer er zelf een in.</p>
+        <div class="row">
+            <a class="button" href="opnemen">Loop opnemen</a>
+            <a class="button quiet" href="importeren">Importeren</a>
+            <a class="button quiet" href="activiteiten/nieuw">Zelf invoeren</a>
+        </div>
+    }
+    else if (_activities is not null)
     {
         <div class="segments" role="group" aria-label="Periode">
             @foreach (var (kind, name) in Kinds)
@@ -26,7 +35,6 @@
             <h2>Kilometers per @(_kind switch { PeriodKind.Week => "week", PeriodKind.Month => "maand", _ => "jaar" })</h2>
             <BarChart Bars="_bars" Title="Kilometers per periode" LabelEvery="@(_kind == PeriodKind.Week ? 3 : 1)" />
         </section>
-        <SharePanel @key="_kind" Card="ShareCard.ForPeriod(PeriodName(_current), _current)" />
         <section class="card stack">
             <h2>Persoonlijke records</h2>
             @if (_records.Count == 0)
@@ -49,7 +57,11 @@
         </section>
         @if (_shared is not null)
         {
-            <SharePanel @key="_shared" Card="ShareCard.ForRecord(_shared)" />
+            <SharePanel @key="_shared" Card="ShareCard.ForRecord(_shared)" TakeFocus />
+        }
+        else if (_current.Count > 0)
+        {
+            <SharePanel @key="_kind" Card="ShareCard.ForPeriod(PeriodName(_current), _current)" />
         }
     }
 </div>
@@ -75,7 +87,7 @@
 
     private void Show(PeriodKind kind)
     {
-        _kind = kind;
+        (_kind, _shared) = (kind, null);
         var periods = Statistics.ByPeriod(_activities!, kind, kind == PeriodKind.Year ? 5 : 12, Data.Today);
         _current = periods[^1];
         _bars = [.. periods.Select(p => new BarChart.Bar(

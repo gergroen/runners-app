@@ -7,20 +7,28 @@
 <section class="card stack" aria-label="Groepsloop">
     @if (Session.Group is { } group)
     {
-        <h2>Groepsloop</h2>
-        <p>Gestart om @Dutch.Time(group.StartedAt.ToLocalTime()). Met de link kan iedereen nog aanhaken.</p>
+        <div class="row between">
+            <div>
+                <h2>Groepsloop</h2>
+                <p class="muted small">Gestart om @Dutch.Time(group.StartedAt.ToLocalTime())</p>
+            </div>
+            <button class="button quiet" type="button" @onclick="InviteAsync">Link nog eens delen</button>
+        </div>
     }
     else
     {
-        <h2>Samen lopen</h2>
-        <p>Stuur je groep een link met het schema@(Session.Route is null ? "" : ", de hele route") en de starttijd. Iedereen hoort het fluitje dan tegelijk. Pauzeren of een blok overslaan kan daarna niet meer.</p>
-    }
-    <div class="row">
-        <button class="button@(Session.Group is null ? "" : " quiet")" type="button" @onclick="InviteAsync">@(Session.Group is null ? "Groep uitnodigen" : "Link nog eens delen")</button>
-    </div>
-    @if (Session is { Group: null, Route: not null })
-    {
-        <p class="muted small">Stuur hem alleen aan mensen die mogen weten waar je loopt, ook waar je begint en eindigt.</p>
+        @* Met een route is de kaart onderweg belangrijker: dan blijft de uitleg dicht tot je hem nodig hebt. *@
+        <details open="@(_isOpen || Session.Route is null)">
+            <summary>Samen lopen met een groep</summary>
+            <div class="stack">
+                <p>Stuur je groep een link met het schema@(Session.Route is null ? "" : ", de hele route") en de starttijd. Iedereen hoort het fluitje dan tegelijk. Pauzeren of een blok overslaan kan daarna niet meer.</p>
+                <div class="row"><button class="button" type="button" @onclick="InviteAsync">Groep uitnodigen</button></div>
+                @if (Session.Route is not null)
+                {
+                    <p class="muted small">Stuur hem alleen aan mensen die mogen weten waar je loopt, ook waar je begint en eindigt.</p>
+                }
+            </div>
+        </details>
     }
     @if (_message is not null)
     {
@@ -31,13 +39,15 @@
 @code {
     private Task<TimeSpan> _behind = Task.FromResult(TimeSpan.Zero);
     private string? _message;
+    private bool _isOpen;
 
     // Vooraf, want een browser opent het deelmenu alleen vlak na de tik.
     protected override void OnInitialized() => _behind = Clock.GetBehindAsync();
 
     private async Task InviteAsync()
     {
-        _message = null;
+        // Ook als het delen niet doorgaat, blijft de knop in beeld.
+        (_message, _isOpen) = (null, true);
         var isNew = Session.Group is null;
 
         // Eerst een groep, dan pas delen: wie de link al heeft, mag niet voor een pauze komen te staan.

@@ -4,7 +4,7 @@
 <PageTitle>Runners App</PageTitle>
 
 <div class="page">
-    <h1 tabindex="-1">Deze week</h1>
+    <h1 tabindex="-1">Overzicht</h1>
     @if (_activities is { Count: 0 })
     {
         <section class="card stack">
@@ -15,9 +15,11 @@
     else if (_week is not null)
     {
         <section class="card stack">
+            <h2>Deze week</h2>
             <dl class="tiles large">
                 <div><dt>Afstand</dt><dd>@Dutch.Kilometers(_week.DistanceMeters, 1)</dd></div>
                 <div><dt>Tijd</dt><dd>@Dutch.Duration(_week.Duration)</dd></div>
+                <div><dt>Activiteiten</dt><dd>@_week.Count</dd></div>
                 <div><dt>Weken op rij</dt><dd>@_streak</dd></div>
             </dl>
         </section>

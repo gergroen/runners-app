@@ -27,9 +27,13 @@
             <form class="stack" @onsubmit="SearchAsync">
                 <label class="field" for="plaats"><span>Zoek een plaats of straat</span></label>
                 <div class="search">
-                    <input id="plaats" type="text" enterkeyhint="search" autocomplete="off" @bind="_query" />
+                    <input id="plaats" type="text" enterkeyhint="search" autocomplete="off" maxlength="100" @bind="_query" aria-invalid="@(_searchError is null ? null : "true")" aria-describedby="@(_searchError is null ? null : "plaats-fout")" />
                     <button class="button quiet" type="submit">Zoek</button>
                 </div>
+                @if (_searchError is not null)
+                {
+                    <p class="problem" id="plaats-fout" role="alert">@_searchError</p>
+                }
             </form>
             @if (_places is { Count: 0 })
             {
@@ -88,7 +92,15 @@
             }
             @if (_plan.Stops.Count == 0)
             {
-                <p class="muted small">Tik op de kaart waar je begint, en daarna op de punten waar je langs wilt.</p>
+                <p>Tik op de kaart waar je begint, en daarna op de punten waar je langs wilt.</p>
+                <label class="field">
+                    <span>Of begin met een GPX-bestand</span>
+                    <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
+                </label>
+                @if (_fileError is not null)
+                {
+                    <p class="message error" role="alert">@_fileError</p>
+                }
             }
             @if (_plan.Stops.Any(s => s.Problem == LegProblem.Unavailable))
             {
@@ -113,16 +125,15 @@
             <RouteHeights Track="_heights ?? _plan.Track" Loaded="t => _heights = t" Pointed="p => _marker = p" />
         }
         <section class="card stack">
-            <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="Bijvoorbeeld: Rondje plas" /></label>
-            <div class="row"><button class="button" type="button" disabled="@(!HasRoute || _busy)" @onclick="SaveAsync">Bewaren</button></div>
+            <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="@(HasRoute ? DefaultName : "Bijvoorbeeld: Rondje plas")" /></label>
+            <div class="row">
+                <button class="button" type="button" disabled="@(!HasRoute || _busy)" @onclick="SaveAsync">Bewaren</button>
+                <a class="button quiet" href="@(Id is null ? "routes" : $"routes/{Id}")">Annuleren</a>
+            </div>
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
             }
-            <label class="field">
-                <span>Of begin met een GPX-bestand</span>
-                <InputFile OnChange="ReadFileAsync" accept=".gpx,.xml,application/gpx+xml" />
-            </label>
         </section>
         <OfflineAreas Center="() => _map?.Center" Shown="a => _map?.Show([a.SouthWest, a.NorthEast])" />
     }
@@ -148,11 +159,15 @@
     private string? _query;
     private string? _name;
     private string? _error;
+    private string? _searchError;
+    private string? _fileError;
     private int? _selected;
     private bool _busy;
     private bool _loaded;
 
     private string Title => Id is null ? "Route tekenen" : "Route aanpassen";
+
+    private string DefaultName => $"Route van {Dutch.Kilometers(_plan.Track.DistanceMeters, 1)}";
 
     private bool HasRoute => _plan.Stops.Count > 1;
 
@@ -213,9 +228,10 @@
 
     private async Task SearchAsync()
     {
-        (_places, _error) = (null, null);
+        (_places, _searchError) = (null, null);
         if (string.IsNullOrWhiteSpace(_query))
         {
+            _searchError = "Vul eerst een plaats of straat in.";
             return;
         }
 
@@ -225,7 +241,7 @@
         }
         catch (MapServiceException e)
         {
-            _error = e.Message;
+            _searchError = e.Message;
         }
     }
 
@@ -301,10 +317,10 @@
 
     private async Task ReadFileAsync(InputFileChangeEventArgs e)
     {
-        _error = null;
+        _fileError = null;
         if (e.File.Size > MaxFileSize)
         {
-            _error = "Dit bestand is te groot (maximaal 25 MB).";
+            _fileError = "Dit bestand is te groot (maximaal 25 MB).";
             return;
         }
 
@@ -319,18 +335,18 @@
         }
         catch (ImportException exception)
         {
-            _error = exception.Message;
+            _fileError = exception.Message;
         }
         catch (IOException)
         {
-            _error = "Dit bestand is niet leesbaar.";
+            _fileError = "Dit bestand is niet leesbaar.";
         }
     }
 
     private async Task SaveAsync()
     {
         var track = _heights ?? _plan.Track;
-        var name = string.IsNullOrWhiteSpace(_name) ? $"Route van {Dutch.Kilometers(track.DistanceMeters, 1)}" : _name.Trim();
+        var name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim();
         var route = SavedRouteFactory.Create(name, track) with { Drawing = _plan.Save() };
         if (_route is not null)
         {

@@ -13,7 +13,7 @@
     <p>@Summary</p>
     @if (Layout.Stretches.Any(s => s.Step.Block is { Duration: not null, Pace: null }))
     {
-        <p class="muted small">Blokken op tijd zonder doeltempo zijn een schatting: @Dutch.Pace(Paces.Easy) rustig en @Dutch.Pace(Paces.Fast) in tempo. <a href="instellingen">Tempo's aanpassen</a></p>
+        <p class="muted small">Blokken op tijd zonder doeltempo zijn een schatting: @Dutch.Pace(Paces.Easy) rustig en @Dutch.Pace(Paces.Fast) in tempo. <a href="instellingen#tempo">Tempo's aanpassen</a></p>
     }
     <details>
         <summary>Alle blokken</summary>

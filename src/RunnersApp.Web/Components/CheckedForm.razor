@@ -1,0 +1,26 @@
+@* Een formulier dat pas doorgaat als elk veld klopt, en anders naar het eerste veld springt dat niet klopt. *@
+@inject Device Device
+
+<EditForm Model="this" class="@Class" novalidate OnValidSubmit="_ => Submitted.InvokeAsync()" OnInvalidSubmit="() => _hasProblem = true">
+    <ChildContent Context="_">@ChildContent</ChildContent>
+</EditForm>
+
+@code {
+    private bool _hasProblem;
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    [Parameter, EditorRequired] public EventCallback Submitted { get; set; }
+
+    [Parameter] public string Class { get; set; } = "stack";
+
+    // Pas na het tekenen weet de browser welk veld niet klopt.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_hasProblem)
+        {
+            _hasProblem = false;
+            await Device.FocusFirstProblemAsync();
+        }
+    }
+}

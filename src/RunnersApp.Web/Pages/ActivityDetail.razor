@@ -44,6 +44,13 @@
         {
             <p class="notes">@notes</p>
         }
+        <div class="row">
+            <a class="button quiet" href="activiteiten/@activity.Id/bewerken">Bewerken</a>
+            @if (_track is not null)
+            {
+                <button class="button quiet" type="button" @onclick="SaveAsRouteAsync">Bewaar als route</button>
+            }
+        </div>
         @if (activity.BestEfforts.Count > 0)
         {
             <section class="card stack">
@@ -86,14 +93,7 @@
         {
             <WatchExport Name="@activity.Title" Track="_track" />
         }
-        <div class="row">
-            <a class="button quiet" href="activiteiten/@activity.Id/bewerken">Bewerken</a>
-            @if (_track is not null)
-            {
-                <button class="button quiet" type="button" @onclick="SaveAsRouteAsync">Bewaar als route</button>
-            }
-            <button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button>
-        </div>
+        <div class="row"><button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button></div>
     </div>
 }
 else if (_loaded)

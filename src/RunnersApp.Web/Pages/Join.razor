@@ -23,17 +23,14 @@
             <p class="message">Op dit apparaat staat al een loop open. Rond die eerst af.</p>
             <p><a class="button" href="opnemen">Naar die loop</a></p>
         }
-        else if (group.IsOver(Time.GetUtcNow()))
+        else if (!CanJoin)
         {
             <p class="message">Deze groepsloop is al klaar.</p>
         }
         else
         {
             <IntervalPanel Progress="IntervalProgress.At(group.Plan, Time.GetUtcNow() - group.StartedAt, TimeSpan.Zero, 0)" Active="TimeSpan.Zero" Meters="null" />
-            <div class="stack">
-                <div class="row"><button class="button big" type="button" data-play-track @onclick="JoinAsync">Meedoen</button></div>
-                <p>Je haakt in bij het blok waar de groep nu is. In een groep kun je niet pauzeren of een blok overslaan; stoppen kan altijd.</p>
-            </div>
+            <p>Je haakt in bij het blok waar de groep nu is. In een groep kun je niet pauzeren of een blok overslaan; stoppen kan altijd.</p>
             <section class="card stack">
                 <ScheduleOptions Plan="group.Plan" @bind-Record="_record" @bind-Record:after="PrepareScreenOffAsync" @bind-ScreenOff="_screenOff" @bind-ScreenOff:after="PrepareScreenOffAsync" />
             </section>
@@ -55,12 +52,12 @@
             <p class="message error" role="alert">@_error</p>
         }
         <section class="card">
-            <form class="stack" @onsubmit="OpenPastedAsync">
+            <CheckedForm Submitted="OpenPastedAsync">
                 <p>Open de link die je van een groepsgenoot kreeg, of plak het bericht hier.</p>
-                <label class="field"><span>Link</span><input type="text" @bind="_pasted" autocomplete="off" /></label>
+                <TextField Label="Link" @bind-Value="_pasted" Check="CheckPasted" />
                 <p class="muted small">Plakken is handig op een iPhone: een link opent daar in Safari en niet in de app op je beginscherm.</p>
                 <div class="row"><button class="button" type="submit">Openen</button></div>
-            </form>
+            </CheckedForm>
         </section>
     }
     else
@@ -68,6 +65,10 @@
         <p class="muted" role="status">De groep wordt opgezocht…</p>
     }
 </div>
+@if (CanJoin)
+{
+    <div class="startbar"><button class="button big" type="button" data-play-track @onclick="JoinAsync">Meedoen</button></div>
+}
 
 @code {
     private Timer? _timer;
@@ -79,6 +80,8 @@
     private bool _screenOff;
     private string? _pasted;
     private string? _error;
+
+    private bool CanJoin => _group is not null && !_isBusy && !_group.IsOver(Time.GetUtcNow());
 
     protected override async Task OnInitializedAsync()
     {
@@ -117,11 +120,12 @@
             _error = null;
             await ShowAsync(group);
         }
-        else
-        {
-            _error = "Hierin staat geen link van een groepsloop. Kopieer het hele bericht en plak het nog eens.";
-        }
     }
+
+    private static string? CheckPasted(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? "Plak hier de link of het hele bericht."
+        : ShareCodec.TryFindGroup(text, out _) ? null
+        : "Hierin staat geen link van een groepsloop. Kopieer het hele bericht en plak het nog eens.";
 
     private async Task ShowAsync(GroupRun group)
     {

@@ -10,18 +10,15 @@
     <h1 tabindex="-1">@Heading</h1>
     @if (_ready)
     {
-        <form class="stack" @onsubmit="SaveAsync">
+        <CheckedForm Submitted="SaveAsync">
             <section class="card stack">
-                <label class="field"><span>Naam</span><input type="text" @bind="_name" maxlength="100" placeholder="@DefaultName" /></label>
-                <div class="pair">
-                    <label class="field"><span>Warming-up</span><input type="text" @bind="_warmUp" placeholder="geen" /></label>
-                    <label class="field"><span>Cooling-down</span><input type="text" @bind="_coolDown" placeholder="geen" /></label>
-                </div>
+                <TextField Label="Naam" @bind-Value="_name" Check="CheckName" maxlength="100" placeholder="@DefaultName" />
+                <TextField Label="Warming-up" @bind-Value="_warmUp" Check="FieldChecks.OptionalBlockTime" placeholder="geen" />
                 <p class="muted small">Tijden vul je in als mm:ss, bijvoorbeeld 10:00 of 1:30.</p>
             </section>
             <section class="card stack">
                 <h2>Blokken</h2>
-                <label class="field"><span>Aantal herhalingen</span><input type="text" inputmode="numeric" @bind="_repeats" /></label>
+                <TextField Label="Aantal herhalingen" @bind-Value="_repeats" Check="FieldChecks.Repeats" inputmode="numeric" />
                 @for (var i = 0; i < _blocks.Count; i++)
                 {
                     var block = _blocks[i];
@@ -34,15 +31,15 @@
                                 <option value="@BlockKind.Recovery">@BlockKind.Recovery.Name()</option>
                             </select>
                         </label>
-                        <label class="field"><span>Doeltempo per km</span><input type="text" @bind="block.Pace" placeholder="geen" /></label>
-                        <label class="field"><span>Lengte</span><input type="text" @bind="block.Length" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" /></label>
                         <label class="field">
                             <span>Gemeten in</span>
-                            <select @bind="block.Unit">
+                            <select @bind="block.Unit" @bind:after="() => ClearOtherUnit(block)">
                                 <option value="@LengthUnit.Time">tijd</option>
                                 <option value="@LengthUnit.Meters">meters</option>
                             </select>
                         </label>
+                        <TextField Label="@(block.Unit == LengthUnit.Meters ? "Lengte (m)" : "Lengte (mm:ss)")" @bind-Value="block.Length" Check="t => CheckLength(t, block.Unit)" placeholder="@(block.Unit == LengthUnit.Meters ? "400" : "1:00")" />
+                        <TextField Label="Doeltempo per km" @bind-Value="block.Pace" Check="FieldChecks.Pace" placeholder="geen" />
                         @if (_blocks.Count > 1)
                         {
                             <button class="button quiet" type="button" aria-label="Blok @(i + 1) verwijderen" @onclick="() => _blocks.Remove(block)">Verwijderen</button>
@@ -54,18 +51,20 @@
                     <div class="row"><button class="button quiet" type="button" @onclick="AddBlock">Blok toevoegen</button></div>
                 }
             </section>
+            <section class="card"><TextField Label="Cooling-down" @bind-Value="_coolDown" Check="FieldChecks.OptionalBlockTime" placeholder="geen" /></section>
             @if (_error is not null)
             {
                 <p class="message error" role="alert">@_error</p>
             }
             <div class="row">
                 <button class="button" type="submit">Bewaren</button>
+                <a class="button quiet" href="opnemen@(_existing is null ? null : $"?schema={_existing.Id}")">Annuleren</a>
                 @if (_existing is not null)
                 {
                     <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
                 }
             </div>
-        </form>
+        </CheckedForm>
     }
     else if (_loaded)
     {
@@ -74,9 +73,8 @@
 </div>
 
 @code {
-    private const string DefaultName = "Interval";
-
     private readonly List<BlockInput> _blocks = [];
+    private HashSet<string> _otherNames = [];
     private IntervalPlan? _existing;
     private string? _name;
     private string? _warmUp;
@@ -90,11 +88,17 @@
 
     private string Heading => Id is null ? "Nieuw schema" : "Schema aanpassen";
 
+    /// <summary>De naam als de loper niets invult. Een tweede schema heet anders: in de keuzelijst zie je alleen de naam.</summary>
+    private string DefaultName =>
+        Enumerable.Range(1, _otherNames.Count + 1).Select(n => n == 1 ? "Interval" : $"Interval {n}").First(n => !_otherNames.Contains(n));
+
     protected override async Task OnInitializedAsync()
     {
+        var plans = await Data.GetPlansAsync();
+        _otherNames = plans.Where(p => p.Id != Id).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (Id is { } id)
         {
-            _existing = (await Data.GetPlansAsync()).FirstOrDefault(p => p.Id == id);
+            _existing = plans.FirstOrDefault(p => p.Id == id);
             _loaded = true;
             if (_existing is null)
             {
@@ -132,11 +136,7 @@
     private async Task SaveAsync()
     {
         _error = null;
-        if (Read() is not { } plan)
-        {
-            return;
-        }
-
+        var plan = Read();
         try
         {
             await Data.SavePlanAsync(plan);
@@ -166,79 +166,38 @@
         }
     }
 
-    /// <returns>Het ingevulde schema, of <c>null</c> met de reden in <see cref="_error"/>.</returns>
-    private IntervalPlan? Read()
+    /// <summary>Het ingevulde schema. Het formulier heeft de velden al nagekeken.</summary>
+    private IntervalPlan Read() => new()
     {
-        if (!TryReadTime(_warmUp, "Warming-up", out var warmUp) || !TryReadTime(_coolDown, "Cooling-down", out var coolDown))
+        Id = _existing?.Id ?? Guid.CreateVersion7(),
+        Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
+        WarmUp = Time(_warmUp),
+        Repeats = FieldChecks.TryParseRepeats(_repeats, out var repeats) ? repeats : 1,
+        Blocks = [.. _blocks.Select(b => b.Unit == LengthUnit.Meters
+            ? new IntervalBlock(b.Kind, Meters: Dutch.TryParseNumber(b.Length, out var meters) ? meters : 0, Pace: Time(b.Pace))
+            : new IntervalBlock(b.Kind, Time(b.Length), Pace: Time(b.Pace)))],
+        CoolDown = Time(_coolDown),
+    };
+
+    // Twee schema's die al even heetten, mogen dat blijven.
+    private string? CheckName(string? name) =>
+        name?.Trim() is { Length: > 0 } text && text != _existing?.Name && _otherNames.Contains(text)
+            ? "Je hebt al een schema met deze naam."
+            : null;
+
+    private static string? CheckLength(string? text, LengthUnit unit) =>
+        unit == LengthUnit.Meters ? FieldChecks.BlockMeters(text) : FieldChecks.BlockTime(text);
+
+    /// <summary>1:30 is geen afstand en 400 geen minuten: na een andere eenheid begint de lengte leeg.</summary>
+    private static void ClearOtherUnit(BlockInput block)
+    {
+        if ((block.Length?.Contains(':', StringComparison.Ordinal) ?? false) == (block.Unit == LengthUnit.Meters))
         {
-            return null;
+            block.Length = null;
         }
-
-        if (!int.TryParse(_repeats, NumberStyles.None, CultureInfo.InvariantCulture, out var repeats)
-            || repeats is < 1 or > IntervalPlan.MaxRepeats)
-        {
-            _error = $"Vul bij het aantal herhalingen een getal in van 1 tot en met {IntervalPlan.MaxRepeats}.";
-            return null;
-        }
-
-        var blocks = new List<IntervalBlock>();
-        foreach (var (input, number) in _blocks.Select((b, i) => (b, i + 1)))
-        {
-            TimeSpan? pace = null;
-            if (!string.IsNullOrWhiteSpace(input.Pace))
-            {
-                if (!Dutch.TryParsePace(input.Pace, out var value))
-                {
-                    _error = $"Blok {number}: vul het doeltempo in als minuten per kilometer, bijvoorbeeld 4:30.";
-                    return null;
-                }
-
-                pace = value;
-            }
-
-            var inMeters = input.Unit == LengthUnit.Meters;
-            var block = inMeters
-                ? new IntervalBlock(input.Kind, Meters: Dutch.TryParseNumber(input.Length, out var meters) ? meters : 0, Pace: pace)
-                : new IntervalBlock(input.Kind, Dutch.TryParseDuration(input.Length, out var duration) ? duration : TimeSpan.Zero, Pace: pace);
-            if (!block.IsValid)
-            {
-                _error = inMeters
-                    ? $"Blok {number}: vul de afstand in meters in, minstens {Dutch.Meters(IntervalBlock.MinMeters)}."
-                    : $"Blok {number}: vul een tijd in, bijvoorbeeld 1:30. Een blok duurt minstens 5 seconden.";
-                return null;
-            }
-
-            blocks.Add(block);
-        }
-
-        return new IntervalPlan
-        {
-            Id = _existing?.Id ?? Guid.CreateVersion7(),
-            Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
-            WarmUp = warmUp,
-            Repeats = repeats,
-            Blocks = blocks,
-            CoolDown = coolDown,
-        };
     }
 
-    private bool TryReadTime(string? text, string field, out TimeSpan? time)
-    {
-        time = null;
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return true;
-        }
-
-        if (!Dutch.TryParseDuration(text, out var value) || !new IntervalBlock(BlockKind.WarmUp, value).IsValid)
-        {
-            _error = $"{field}: vul een tijd in, bijvoorbeeld 10:00, of laat het leeg.";
-            return false;
-        }
-
-        time = value;
-        return true;
-    }
+    private static TimeSpan? Time(string? text) => Dutch.TryParseDuration(text, out var time) ? time : null;
 
     private static string Text(TimeSpan? time) => time is { } value ? Dutch.Duration(value) : "";
 

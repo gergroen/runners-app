@@ -2,7 +2,7 @@
 @inject NavigationManager Navigation
 
 <section class="card stack" aria-label="Delen">
-    <h2>Delen</h2>
+    <h2 tabindex="-1" @ref="_heading">Delen</h2>
     <p class="muted small">Je deelt alleen wat hieronder staat. De gegevens zitten in de link zelf en komen niet op een server.</p>
     <p class="notes">@Current.ToText()</p>
     @if (Note is not null)
@@ -38,6 +38,11 @@
     [Parameter]
     public string? Note { get; set; }
 
+    /// <summary>Springt hierheen, omdat de loper net ergens anders op het scherm koos wat hij wil delen.</summary>
+    [Parameter]
+    public bool TakeFocus { get; set; }
+
+    private ElementReference _heading;
     private bool _withRoute;
     private string? _message;
 
@@ -46,6 +51,14 @@
     private string Link => $"{Navigation.BaseUri}delen#{ShareCodec.Encode(Current)}";
 
     private string ImageName => FileNames.From(Current.Title, "png");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && TakeFocus)
+        {
+            await _heading.FocusAsync();
+        }
+    }
 
     private async Task ShareAsync()
     {

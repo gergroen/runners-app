@@ -39,6 +39,9 @@ public static class Dutch
     public static string Number(double value, int decimals = 0) =>
         (Math.Round(value, decimals) + 0.0).ToString("N" + decimals.ToString(CultureInfo.InvariantCulture), Numbers);
 
+    /// <summary>Bijvoorbeeld 1 route of 3 routes.</summary>
+    public static string Count(int count, string one, string many) => $"{Number(count)} {(count == 1 ? one : many)}";
+
     public static string Duration(TimeSpan duration)
     {
         var total = (long)Math.Floor(duration.TotalSeconds);

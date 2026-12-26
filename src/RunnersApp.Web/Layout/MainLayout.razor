@@ -29,8 +29,8 @@
 
 <nav class="tabs" aria-label="Hoofdmenu">
     <NavLink href="" Match="NavLinkMatch.All"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z" /></svg>Overzicht</NavLink>
-    <NavLink href="activiteiten"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0" /></svg>Activiteiten</NavLink>
-    <NavLink href="opnemen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg>Opnemen</NavLink>
+    <NavLink href="activiteiten" class="@ActiveOn("importeren")"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0" /></svg>Activiteiten</NavLink>
+    <NavLink href="opnemen" class="@ActiveOn("schemas/", ShareCodec.GroupPage)"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg>Opnemen</NavLink>
     <NavLink href="routes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" /></svg>Routes</NavLink>
     <NavLink href="statistieken"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11" /></svg>Statistieken</NavLink>
 </nav>
@@ -39,6 +39,21 @@
     private ErrorBoundary? _errors;
 
     private bool OnRecordPage => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("opnemen", StringComparison.Ordinal);
+
+    /// <summary>Schermen met een eigen adres horen toch bij een tabblad.</summary>
+    private string? ActiveOn(params ReadOnlySpan<string> pages)
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        foreach (var page in pages)
+        {
+            if (path.StartsWith(page, StringComparison.Ordinal))
+            {
+                return "active";
+            }
+        }
+
+        return null;
+    }
 
     protected override void OnInitialized() => Session.Changed += OnSessionChanged;
 
