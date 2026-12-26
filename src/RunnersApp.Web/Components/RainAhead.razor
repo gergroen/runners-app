@@ -1,0 +1,101 @@
+@* De neerslag voor de komende uren op de startlocatie. Zonder route is dat de plek waar de loper nu is. *@
+@inherits WeatherView
+@inject Device Device
+
+@if (Weather.IsOn is { } isOn)
+{
+    <section class="card stack">
+        @if (!isOn)
+        {
+            <h2>Weer bij de start</h2>
+            <p>Bekijk de temperatuur, de wind en de neerslag voor de komende @LocalWeather.HoursAhead uur.</p>
+            <p class="muted small">De app haalt het weer op bij Open-Meteo, een open weerdienst. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer. Je loopjes en routes blijven op dit apparaat. Uitzetten kan altijd bij Instellingen.</p>
+            <div class="row"><button class="button quiet" type="button" @onclick="TurnOnAsync">Weer tonen</button></div>
+        }
+        else
+        {
+            <h2>Neerslag komende @LocalWeather.HoursAhead uur</h2>
+            @if (Report is { } report)
+            {
+                var total = report.Forecast.Between(Now, Now.AddHours(LocalWeather.HoursAhead));
+                @if (Place is null)
+                {
+                    <WeatherNow Place="Spot" />
+                }
+                <p>@(Place is null ? "Op je locatie" : "Bij de start van de route") @(total.IsDry ? "blijft het droog" : $"valt {total.Describe()}").</p>
+                @if (!total.IsDry)
+                {
+                    var hours = report.Forecast.Hours(Now, LocalWeather.HoursAhead);
+                    var scale = Math.Max(MinScale, hours.Max(h => h.Precipitation.WaterMillimeters));
+                    <table class="rain">
+                        <thead><tr><th scope="col">Tijd</th><th scope="col" colspan="2">Neerslag</th></tr></thead>
+                        <tbody>
+                            @foreach (var hour in hours)
+                            {
+                                <tr>
+                                    <td>@Dutch.Time(hour.From.ToLocalTime())–@Dutch.Time(hour.To.ToLocalTime())</td>
+                                    <td><svg aria-hidden="true"><rect width="@Percent(hour.Precipitation.WaterMillimeters / scale)" height="12" rx="3" /></svg></td>
+                                    <td><PrecipitationAmount Value="hour.Precipitation" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <p class="muted small">
+                    Bron: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), opgehaald om @Dutch.Time(report.FetchedAt.ToLocalTime()) en omgerekend naar uren vanaf nu.
+                </p>
+            }
+            else if (Spot is not { } spot)
+            {
+                @if (_problem is not null)
+                {
+                    <p class="message error" role="alert">@_problem</p>
+                }
+                <div class="row"><button class="button quiet" type="button" disabled="@_locating" @onclick="LocateAsync">@(_locating ? "Locatie zoeken…" : "Weer op mijn locatie")</button></div>
+            }
+            else if (Weather.ProblemAt(spot) is { } problem)
+            {
+                <p role="status">@problem</p>
+                <div class="row"><button class="button quiet" type="button" @onclick="() => LoadAsync(now: true)">Opnieuw proberen</button></div>
+            }
+            else
+            {
+                <p class="muted">Weer ophalen…</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    /// <summary>Met minder dan dit in een uur lijkt motregen een wolkbreuk.</summary>
+    private const double MinScale = 2;
+
+    private TrackPoint? _here;
+    private bool _locating;
+    private string? _problem;
+
+    protected override TrackPoint? Spot => Place ?? _here;
+
+    protected override async Task OnInitializedAsync() => await Weather.ReadSettingAsync();
+
+    private async Task TurnOnAsync()
+    {
+        await Weather.TurnAsync(true);
+        await (Spot is null ? LocateAsync() : LoadAsync());
+    }
+
+    private async Task LocateAsync()
+    {
+        (_locating, _problem) = (true, null);
+        _here = await Device.GetPositionAsync();
+        _locating = false;
+        if (_here is null)
+        {
+            _problem = "Je locatie is niet bekend. Kijk of de app je locatie mag gebruiken.";
+        }
+
+        await LoadAsync();
+    }
+
+    private static string Percent(double part) => string.Create(CultureInfo.InvariantCulture, $"{part * 100:0.#}%");
+}

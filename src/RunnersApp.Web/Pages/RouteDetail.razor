@@ -19,11 +19,11 @@
         {
             @if (_layout is not null)
             {
-                <LiveMap Label="@($"Kaart van {route.Name} met {_plan!.Name}")" Route="_track" Blocks="_layout.Stretches" />
+                <LiveMap Label="@($"Kaart van {route.Name} met {_plan!.Name}")" Route="_track" Blocks="_layout.Stretches" WeatherAt="Start" />
             }
             else
             {
-                <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" />
+                <RouteMap Track="_track" Label="@($"Kaart van {route.Name}")" WeatherAt="Start" />
             }
             @if (_plans.Count > 0)
             {
@@ -60,6 +60,7 @@
         }
         @if (_track is not null)
         {
+            <RainAhead Place="Start" />
             @if (_showHeights)
             {
                 <RouteHeights Track="_track" Loaded="SaveHeightsAsync" />
@@ -91,6 +92,8 @@ else if (_loaded)
     private PaceGuess _paces = PaceGuess.Default;
     private bool _showHeights;
     private string? _error;
+
+    private TrackPoint? Start => _track is { Points: [var start, ..] } ? start : null;
 
     private string RunUrl => $"opnemen?route={Id}{(_plan is null ? "" : $"&schema={_plan.Id}")}";
 

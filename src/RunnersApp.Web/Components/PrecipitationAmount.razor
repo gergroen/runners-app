@@ -1,0 +1,22 @@
+@* Hoeveel er valt, met een druppel voor regen in mm en een vlok voor sneeuw in cm. *@
+<span class="amounts">
+    @if (Value.HasSnow)
+    {
+        <span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5" /></svg>
+            @Precipitation.Amount(Value.SnowCentimeters, "cm")
+        </span>
+    }
+    @if (Value.HasRain || !Value.HasSnow)
+    {
+        <span>
+            <svg class="icon @(Value.HasRain ? "wet" : "dry")" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.4 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.4-6.6 6-11z" /></svg>
+            @Precipitation.Amount(Value.RainMillimeters, "mm")
+        </span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public Precipitation Value { get; set; }
+}

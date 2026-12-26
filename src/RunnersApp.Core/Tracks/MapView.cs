@@ -34,7 +34,12 @@ public sealed class MapView
 
     public IReadOnlyList<((double X, double Y) Position, bool StartsSegment)> Points { get; }
 
-    public static MapView Fit(Track track, double width, double height, double padding = 24)
+    /// <param name="track">Het spoor dat erin moet passen.</param>
+    /// <param name="width">Breedte van het beeld.</param>
+    /// <param name="height">Hoogte van het beeld.</param>
+    /// <param name="padding">Ruimte rond het spoor.</param>
+    /// <param name="bottom">Extra ruimte onderaan, voor wat er over de kaart heen staat.</param>
+    public static MapView Fit(Track track, double width, double height, double padding = 24, double bottom = 0)
     {
         var points = TrackEditing.Simplify(track, 3).Points;
         if (points.Count == 0)
@@ -48,7 +53,7 @@ public sealed class MapView
 
         var zoom = MaxZoom;
         while (zoom > 0 && (((maxX - minX) * Math.Pow(2, zoom)) > width - (2 * padding)
-            || ((maxY - minY) * Math.Pow(2, zoom)) > height - (2 * padding)))
+            || ((maxY - minY) * Math.Pow(2, zoom)) > height - (2 * padding) - bottom))
         {
             zoom--;
         }
@@ -56,14 +61,14 @@ public sealed class MapView
         // Zoomniveaus zijn hele stappen: verklein het venster zodat de route het beeld toch vult.
         var scale = Math.Pow(2, zoom);
         var fit = Math.Clamp(
-            Math.Max((((maxX - minX) * scale) + (2 * padding)) / width, (((maxY - minY) * scale) + (2 * padding)) / height),
+            Math.Max((((maxX - minX) * scale) + (2 * padding)) / width, (((maxY - minY) * scale) + (2 * padding) + bottom) / height),
             0.5,
             1);
         var (viewWidth, viewHeight) = (width * fit, height * fit);
         return new MapView(
             zoom,
             ((minX + maxX) / 2 * scale) - (viewWidth / 2),
-            ((minY + maxY) / 2 * scale) - (viewHeight / 2),
+            ((minY + maxY) / 2 * scale) - ((viewHeight - bottom) / 2),
             viewWidth,
             viewHeight,
             points);

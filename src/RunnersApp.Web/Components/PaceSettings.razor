@@ -1,7 +1,7 @@
 @* Het tempo waarmee de app blokken op tijd omrekent naar een afstand op de routekaart. *@
 @inject RunnersData Data
 
-<section class="card stack" id="tempo">
+<section class="card stack" id="tempo" tabindex="-1" @ref="_section">
     <h2>Geschat tempo</h2>
     <p>Op de routekaart schat de app hoe ver je komt in een blok op tijd. Heeft een blok geen doeltempo, dan rekent hij met deze tempo's.</p>
     @if (_loaded)
@@ -32,6 +32,7 @@
 </section>
 
 @code {
+    private ElementReference _section;
     private PaceGuess _standard = PaceGuess.Default;
     private bool _loaded;
     private bool _isChosen;
@@ -49,6 +50,13 @@
         Show((await Data.GetSettingsAsync()).Paces);
         (_message, _error, _loaded) = (null, null, true);
         StateHasChanged();
+    }
+
+    /// <summary>Brengt dit blok in beeld.</summary>
+    public async Task ShowAsync()
+    {
+        await LoadAsync();
+        await _section.FocusAsync();
     }
 
     private async Task SaveAsync()

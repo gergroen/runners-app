@@ -84,6 +84,10 @@
         {
             <div class="status">@ChildContent</div>
         }
+        @if (WeatherAt is not null)
+        {
+            <WeatherNow Place="WeatherAt" />
+        }
         <div class="controls">
             <button type="button" aria-label="Inzoomen" @onclick="() => ZoomStep(1)">+</button>
             <button type="button" aria-label="Uitzoomen" @onclick="() => ZoomStep(-1)">−</button>
@@ -103,6 +107,10 @@
             <button class="link" type="button" aria-pressed="@(_aerial ? "true" : "false")" @onclick="() => _aerial = !_aerial">Luchtfoto @(_aerial ? "uit" : "aan")</button>
         </figcaption>
     }
+    @if (WeatherAt is not null)
+    {
+        <WeatherCredit Place="WeatherAt" />
+    }
     @if (_problem is not null)
     {
         <p class="message error" role="alert">@_problem</p>
@@ -113,6 +121,9 @@
     /// <summary>Zoveel kaart staat er buiten beeld klaar voor als je schuift.</summary>
     private const double TileMargin = 200;
     private const double FollowZoom = 16;
+
+    /// <summary>Zoveel ruimte onderaan houdt de route vrij van het weer.</summary>
+    private const double WeatherRoom = 24;
 
     [Parameter, EditorRequired]
     public required string Label { get; set; }
@@ -154,6 +165,10 @@
     [Parameter]
     public EventCallback<(int Index, TrackPoint Position)> StopMoved { get; set; }
 
+    /// <summary>De plek waarvan het weer op de kaart staat, als de loper dat heeft aangezet.</summary>
+    [Parameter]
+    public TrackPoint? WeatherAt { get; set; }
+
     /// <summary>Tekst over de kaart heen, zoals de afstand.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
@@ -188,7 +203,7 @@
         _wanted = points;
         if (_window is { } window)
         {
-            _window = MapWindow.Fit(points, window.Width, window.Height);
+            _window = Fit(points, window.Width, window.Height);
         }
 
         StateHasChanged();
@@ -237,7 +252,7 @@
             ? window with { Width = width, Height = height }
             : Position is { } position
                 ? MapWindow.Around(position, FollowZoom, width, height)
-                : MapWindow.Fit(_wanted ?? Route?.Points ?? [], width, height);
+                : Fit(_wanted ?? Route?.Points ?? [], width, height);
         StateHasChanged();
     }
 
@@ -291,6 +306,9 @@
         _missing.Add(Pdok.MapUrl(tile, _aerial));
         _sharpTiles = false;
     }
+
+    private MapWindow Fit(IReadOnlyCollection<TrackPoint> points, double width, double height) =>
+        MapWindow.Fit(points, width, height, bottom: WeatherAt is null ? 0 : WeatherRoom);
 
     private void Change(Func<MapWindow, MapWindow> change)
     {

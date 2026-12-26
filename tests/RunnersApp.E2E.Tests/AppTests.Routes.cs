@@ -3,6 +3,7 @@ using Microsoft.Playwright;
 using RunnersApp.Core.Formatting;
 using RunnersApp.Core.Tests;
 using RunnersApp.Core.Tracks;
+using RunnersApp.Core.Weather;
 using static Microsoft.Playwright.Assertions;
 
 namespace RunnersApp.E2E.Tests;
@@ -14,13 +15,25 @@ public sealed partial class AppTests
     private static readonly TrackPoint Found = Crossing(4, 4);
 
     private bool _mapAllowed;
-    private bool _mapOffline;
+    private bool _wasOffline;
+    private bool _weatherAllowed;
 
     /// <summary>Na zoveel antwoorden valt de verbinding weg.</summary>
     private int _mapAnswers = int.MaxValue;
 
     /// <summary>Wat er in beeld hoort te zijn. Zo klopt een tik alleen als de app hetzelfde uitrekent.</summary>
     private MapWindow _window = null!;
+
+    /// <summary>De verbinding is weg. Meldingen daarover kunnen nog komen als hij alweer terug is.</summary>
+    private bool MapOffline
+    {
+        get;
+        set
+        {
+            field = value;
+            _wasOffline |= value;
+        }
+    }
 
     private ILocator Map => _page.GetByRole(AriaRole.Application);
 
@@ -233,7 +246,7 @@ public sealed partial class AppTests
 
         // Onderweg is er niet altijd internet; dan is er geen kaartachtergrond, maar de route werkt gewoon.
         await WaitForOfflineAsync();
-        _mapOffline = true;
+        MapOffline = true;
         await _context.SetOfflineAsync(true);
         await ReloadAsync();
 
@@ -255,14 +268,14 @@ public sealed partial class AppTests
         await FakeMapAsync();
         await OpenAsync("routes/nieuw");
         await OpenMapAsync();
-        _mapOffline = true;
+        MapOffline = true;
         await TapAsync(3, 2);
         await TapAsync(5, 5);
 
         await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).ToBeVisibleAsync();
         await ExpectDrawnAsync(Geo.Distance(Crossing(3, 2), Crossing(5, 5)));
 
-        _mapOffline = false;
+        MapOffline = false;
         await ClickAsync("Opnieuw proberen");
         await ExpectDrawnAsync(Streets(rows: 2, columns: 3));
         await Expect(_page.GetByText("De paden zijn nu niet op te halen.")).Not.ToBeVisibleAsync();
@@ -281,7 +294,7 @@ public sealed partial class AppTests
         await Expect(_page.GetByText("Kijk of je internet hebt")).ToBeVisibleAsync();
 
         // Verder waar het ophield, zonder alles opnieuw op te halen.
-        (_mapAnswers, _mapOffline) = (int.MaxValue, false);
+        (_mapAnswers, MapOffline) = (int.MaxValue, false);
         var before = _foreignRequests.Count;
         await ClickAsync("Verder");
         await Expect(saved.GetByText("Omgeving Proefstraat")).ToBeVisibleAsync(new() { Timeout = 60_000 });
@@ -290,7 +303,7 @@ public sealed partial class AppTests
         Assert.InRange(_foreignRequests.Count - before, 1, stored - 50);
 
         await WaitForOfflineAsync();
-        _mapOffline = true;
+        MapOffline = true;
         await _context.SetOfflineAsync(true);
         await ReloadAsync();
         await ClickAsync("Tonen");
@@ -431,6 +444,50 @@ public sealed partial class AppTests
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Standaard gebruiken" })).ToHaveCountAsync(0);
     }
 
+    [Fact]
+    public async Task Weather_at_the_start_is_shown_only_after_it_is_turned_on()
+    {
+        const string now = "Het weer nu: 11 graden, wind uit het zuidwesten, kracht 4 (matig). Komend uur: 1,2 mm regen.";
+        await FakeMapAsync();
+        await FakeWeatherAsync(new Precipitation(1.2, 0));
+        await OpenAsync("routes/nieuw");
+        await ClickAsync("Kaart aanzetten");
+        await _page.GetByLabel("Of begin met een GPX-bestand").SetInputFilesAsync(GpxFile("Rondje plas", 5_310, withTime: false));
+        await ExpectDrawnAsync(5_310);
+        await ClickAsync("Bewaren");
+
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Weer bij de start" })).ToBeVisibleAsync();
+        Assert.DoesNotContain(_foreignRequests, IsWeather);
+        await ClickAsync("Weer tonen");
+        await Expect(_page.Locator(".weathermap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Bij de start van de route valt 7,2 mm regen.")).ToBeVisibleAsync();
+        await Expect(_page.Locator("table.rain tbody tr")).ToHaveCountAsync(6);
+        await Expect(_page.Locator("table.rain tbody tr").First).ToContainTextAsync("1,2 mm");
+
+        // Dezelfde plek vraagt de app niet nog eens op, en de weerdienst krijgt hem niet precies.
+        await ClickLinkAsync("Route lopen");
+        await Expect(_page.Locator(".livemap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
+        Assert.Matches(@"\?latitude=\d+(\.\d{1,2})?&longitude=\d+(\.\d{1,2})?&", Assert.Single(_foreignRequests, IsWeather));
+
+        await _page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" }).SelectOptionAsync("Geen");
+        await ClickAsync("Weer op mijn locatie");
+        await Expect(_page.GetByText("Op je locatie valt 7,2 mm regen.")).ToBeVisibleAsync();
+
+        MapOffline = true;
+        await ReloadAsync();
+        await Expect(_page.GetByText("Het weer is nu niet op te halen. Kijk of je internet hebt.")).ToBeVisibleAsync();
+        MapOffline = false;
+        await ClickAsync("Opnieuw proberen");
+        await Expect(_page.GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
+
+        await _page.GotoAsync(site.Url + "instellingen");
+        var setting = _page.GetByLabel("Weer bij de start tonen");
+        await Expect(setting).ToBeCheckedAsync();
+        await setting.UncheckAsync();
+        await _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Opnemen" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Weer tonen" })).ToBeVisibleAsync();
+    }
+
     private static TrackPoint Crossing(double row, double column) =>
         new(PdokFiles.South + (row * PdokFiles.Step), PdokFiles.West + (column * PdokFiles.Step));
 
@@ -447,11 +504,33 @@ public sealed partial class AppTests
         string.Join('|', Enumerable.Range(0, (int)(margin / 5 * 2) + 1).Select(i => Dutch.Kilometers(Math.Max(0, meters - margin + (i * 5)))).Distinct());
 
     private bool IsAllowedMapRequest(string url) =>
-        _mapAllowed && (url.StartsWith("https://api.pdok.nl/", StringComparison.Ordinal) || url.StartsWith("https://service.pdok.nl/", StringComparison.Ordinal));
+        (_mapAllowed && (url.StartsWith("https://api.pdok.nl/", StringComparison.Ordinal) || url.StartsWith("https://service.pdok.nl/", StringComparison.Ordinal)))
+        || (_weatherAllowed && IsWeather(url));
+
+    private static bool IsWeather(string url) => url.StartsWith("https://api.open-meteo.com/", StringComparison.Ordinal);
 
     private bool IsExpectedMapError(IConsoleMessage message) =>
-        _mapOffline && (message.Text.Contains("net::ERR_INTERNET_DISCONNECTED", StringComparison.Ordinal)
+        _wasOffline && (message.Text.Contains("net::ERR_INTERNET_DISCONNECTED", StringComparison.Ordinal)
             || (message.Text.Contains("net::ERR_FAILED", StringComparison.Ordinal) && IsAllowedMapRequest(message.Location)));
+
+    /// <summary>Geeft zelf antwoord op alles wat de app aan de weerdienst vraagt: elk uur hetzelfde.</summary>
+    private async Task FakeWeatherAsync(Precipitation perHour)
+    {
+        _weatherAllowed = true;
+        await _context.RouteAsync(new Regex(@"^https://api\.open-meteo\.com/"), route =>
+        {
+            var quarter = TimeSpan.FromMinutes(15).Ticks;
+            var start = new DateTimeOffset(DateTimeOffset.UtcNow.Ticks / quarter * quarter, TimeSpan.Zero);
+            return MapOffline
+                ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
+                : route.FulfillAsync(new()
+                {
+                    BodyBytes = WeatherFiles.Bytes(WeatherFiles.Forecast(start, [.. Enumerable.Repeat(perHour, 9)])),
+                    ContentType = "application/json",
+                    Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+                });
+        });
+    }
 
     /// <summary>Geeft zelf antwoord op alles wat de app aan PDOK vraagt.</summary>
     private async Task FakeMapAsync()
@@ -461,7 +540,7 @@ public sealed partial class AppTests
         var heights = PdokFiles.Heights(80, 80, 4.280, 52.030, 0.0005, (column, row) => (column / 4f) + (row / 8f));
         await _context.RouteAsync(new Regex(@"^https://[a-z]+\.pdok\.nl/"), route =>
         {
-            _mapOffline |= Interlocked.Decrement(ref _mapAnswers) < 0;
+            MapOffline |= Interlocked.Decrement(ref _mapAnswers) < 0;
             var url = route.Request.Url;
             var (body, type) = url switch
             {
@@ -470,7 +549,7 @@ public sealed partial class AppTests
                 _ when url.Contains("/ahn/", StringComparison.Ordinal) => (heights, "image/tiff"),
                 _ => (pixel, "image/png"),
             };
-            return _mapOffline
+            return MapOffline
                 ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
                 : route.FulfillAsync(new() { BodyBytes = body, ContentType = type, Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" } });
         });

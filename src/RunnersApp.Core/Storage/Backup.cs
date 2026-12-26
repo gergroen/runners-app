@@ -13,6 +13,9 @@ public sealed record AppSettings
     /// <summary>Kaart, paden, hoogtes en plaatsen van PDOK. Staat uit: PDOK ziet anders welk gebied je bekijkt.</summary>
     public bool ShowMapTiles { get; init; }
 
+    /// <summary>Het weer van Open-Meteo. Staat uit: die dienst ziet anders ongeveer waar je start.</summary>
+    public bool ShowWeather { get; init; }
+
     /// <summary>Zelf gekozen tempo's voor blokken zonder doeltempo; <c>null</c> is de standaard.</summary>
     public PaceGuess? Paces { get; init; }
 }

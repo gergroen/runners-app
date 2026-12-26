@@ -31,7 +31,12 @@ public sealed record MapWindow(double CenterX, double CenterY, double Zoom, doub
     }
 
     /// <summary>Kiest het beeld waar alle punten in passen; zonder punten is dat heel Nederland.</summary>
-    public static MapWindow Fit(IReadOnlyCollection<TrackPoint> points, double width, double height, double padding = 40)
+    /// <param name="points">Wat er in beeld moet.</param>
+    /// <param name="width">Breedte van het beeld.</param>
+    /// <param name="height">Hoogte van het beeld.</param>
+    /// <param name="padding">Ruimte rond de punten.</param>
+    /// <param name="bottom">Extra ruimte onderaan, voor wat er over de kaart heen staat.</param>
+    public static MapWindow Fit(IReadOnlyCollection<TrackPoint> points, double width, double height, double padding = 40, double bottom = 0)
     {
         if (points.Count == 0)
         {
@@ -43,11 +48,12 @@ public sealed record MapWindow(double CenterX, double CenterY, double Zoom, doub
         var (minY, maxY) = (world.Min(p => p.Y), world.Max(p => p.Y));
         var scale = Math.Min(
             Math.Max(1, width - (2 * padding)) / Math.Max(1e-9, maxX - minX),
-            Math.Max(1, height - (2 * padding)) / Math.Max(1e-9, maxY - minY));
+            Math.Max(1, height - (2 * padding) - bottom) / Math.Max(1e-9, maxY - minY));
+        var zoom = Math.Clamp(Math.Log2(scale), MinZoom, MaxFitZoom);
         return new MapWindow(
             (minX + maxX) / 2,
-            (minY + maxY) / 2,
-            Math.Clamp(Math.Log2(scale), MinZoom, MaxFitZoom),
+            ((minY + maxY) / 2) + (bottom / 2 / Math.Pow(2, zoom)),
+            zoom,
             width,
             height);
     }

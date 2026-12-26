@@ -1,0 +1,24 @@
+@* Temperatuur en wind van nu, en de neerslag van het komende uur. Kort, want het staat op de kaart. *@
+@inherits WeatherView
+
+@if (Report is { Forecast: var forecast })
+{
+    var (now, wind) = (forecast.At(Now), forecast.At(Now).Wind);
+    var rain = forecast.Between(Now, Now.AddHours(1));
+    <div class="weather" role="img" aria-label="@($"Het weer nu: {Dutch.Number(now.Temperature)} graden, {wind.Describe()}. Komend uur: {rain.Describe()}.")">
+        <strong>@Dutch.Number(now.Temperature) °C</strong>
+        @if (wind.Force == 0)
+        {
+            <span>windstil</span>
+        }
+        else
+        {
+            <span>
+                @* De pijl wijst waar de wind heen waait; de letters zeggen waar hij vandaan komt. *@
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(@(((int)wind.Degrees + 180) % 360) 12 12)" d="M12 21V3M6 9l6-6 6 6" /></svg>
+                @wind.Direction @wind.Force Bft
+            </span>
+        }
+        <span><PrecipitationAmount Value="rain" /> <span class="small">komend uur</span></span>
+    </div>
+}

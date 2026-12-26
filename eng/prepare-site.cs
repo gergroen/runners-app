@@ -6,7 +6,7 @@
 //
 // 1. Zet <base href> op het pad van de repository, bijvoorbeeld /runners-app/.
 // 2. Voegt een Content-Security-Policy toe, met de hash van de importmap die de build invult.
-//    connect-src dwingt af wat de app belooft: behalve de kaartdienst PDOK is er geen adres bereikbaar.
+//    connect-src dwingt af wat de app belooft: behalve de kaartdienst PDOK en de weerdienst Open-Meteo is er geen adres bereikbaar.
 // 3. Werkt de hash van index.html bij in het manifest van de service worker. Zonder deze stap
 //    klopt de integriteitscontrole niet meer en installeert de offline versie nooit.
 // 4. Zet index.html ook neer als 404.html, delen/index.html en meedoen/index.html, zodat rechtstreekse adressen werken.
@@ -51,7 +51,7 @@ string[] policy =
     "style-src 'self'",
     "img-src 'self' data: blob: https://service.pdok.nl",
     "media-src blob:",
-    "connect-src 'self' https://api.pdok.nl https://service.pdok.nl",
+    "connect-src 'self' https://api.pdok.nl https://service.pdok.nl https://api.open-meteo.com",
     "manifest-src 'self'",
     "worker-src 'self'",
     "base-uri 'self'",

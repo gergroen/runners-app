@@ -160,6 +160,10 @@
                 @RouteOnMap(_route)
             }
         }
+        @if (!WithoutGps)
+        {
+            <RainAhead Place="_route?.Follower.Route.Points[0]" />
+        }
         <section class="card stack">
             <h2>Samen lopen</h2>
             <p>Is je groep al gestart? Haak in met de link die je kreeg.</p>
@@ -231,7 +235,7 @@
             {
                 <p class="message error"><span role="alert">Je bent van de route af.</span> Afstand tot de route: @Dutch.Meters(route.Follower.OffsetMeters!.Value).</p>
             }
-            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position" Blocks="LayOut(route.Follower)?.Stretches">
+            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position" Blocks="LayOut(route.Follower)?.Stretches" WeatherAt="route.Follower.Route.Points[0]">
                 @route.Name: nog <strong>@Dutch.Kilometers(route.Follower.LeftMeters)</strong>
             </LiveMap>
             @if (_layout is { Layout: { } layout })

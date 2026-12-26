@@ -15,6 +15,7 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 - Routes tekenen op de kaart, langs paden of in een rechte lijn, met afstand en hoogteprofiel, ook zonder internet in een omgeving die je hebt bewaard
 - Een intervalschema op je route zien: waar loop je tempo en waar herstel
 - Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
+- Het weer bij de start: temperatuur, wind en neerslag op de kaart, en de neerslag voor de komende 6 uur
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
 
 ### Sporthorloges
@@ -68,11 +69,17 @@ Bij Route tekenen bewaar je een omgeving van 10 bij 10 kilometer op je apparaat:
 
 Alles komt uit open gegevens van PDOK: de paden uit TOP10NL, de hoogtes uit het AHN en de plaatsen uit de Locatieserver. Daarom werkt tekenen alleen in Nederland. De weg langs de paden ([PathNetwork.cs](src/RunnersApp.Core/Routes/PathNetwork.cs)), kaart ([MapWindow.cs](src/RunnersApp.Core/Tracks/MapWindow.cs)) en hoogtes ([ElevationGrid.cs](src/RunnersApp.Core/Routes/ElevationGrid.cs)) rekent de app zelf uit in C#. Een stoep staat niet apart in de gegevens, dus in een woonwijk loopt een route vaak gewoon over de straat. De app weet ook niet of een pad is afgesloten of privé is.
 
+### Weer
+
+Zet je het weer aan, dan staat op de kaart van je route wat je bij de start kunt verwachten: de temperatuur, de windrichting met windkracht (Beaufort) en wat er het komende uur valt, regen in mm en sneeuw in cm. De pijl wijst waar de wind heen waait, de letters zeggen waar hij vandaan komt. Daaronder, en bij Opnemen, staat de neerslag voor de komende 6 uur. Zonder route vraagt de app je locatie, maar pas als je op Weer op mijn locatie tikt.
+
+De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat voor Nederland het model van het KNMI gebruikt. Dat model geeft de neerslag per uur; de app rekent die om naar uren vanaf nu ([WeatherForecast.cs](src/RunnersApp.Core/Weather/WeatherForecast.cs)). Het is dus geen buienradar: een korte bui kan eerder of later vallen. Zonder internet blijft een opgehaalde verwachting nog ongeveer 3 uur bruikbaar, zolang de app open blijft. Open-Meteo is gratis voor niet-commercieel gebruik.
+
 ### Privacy
 
 - Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
 - Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen. Dat geldt ook voor de link van een groepsloop; daar staat ook in hoe laat je begon.
-- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site en met PDOK, de open kaartdienst van de overheid. De kaart staat standaard uit. Zet je hem aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen.
+- Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site, met PDOK (de open kaartdienst van de overheid) en met de weerdienst Open-Meteo. De kaart en het weer staan standaard uit. Zet je de kaart aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen. Zet je het weer aan, dan ziet Open-Meteo je internetadres en waar je start, afgerond op ongeveer een kilometer. Die dienst kan dat volgens zijn voorwaarden tot 90 dagen in logbestanden bewaren.
 
 ### Beperking
 

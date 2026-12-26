@@ -1,24 +1,36 @@
+@implements IDisposable
 @inject RunnersData Data
+@inject LocalWeather Weather
 
 @if (_view is { Points.Count: > 1 })
 {
     <figure class="stack">
-        <svg class="map" viewBox="0 0 @N(_view.Width) @N(_view.Height)" role="img" aria-label="@Label">
-            @if (_tiles)
-            {
-                foreach (var tile in _view.Tiles().Where(t => !_missing.Contains(t)))
+        <div class="weathermap">
+            <svg class="map" viewBox="0 0 @N(_view.Width) @N(_view.Height)" role="img" aria-label="@Label">
+                @if (_tiles)
                 {
-                    <image @key="tile" href="@Pdok.MapUrl(tile, aerial: false)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" @onerror="() => _missing.Add(tile)" />
+                    foreach (var tile in _view.Tiles().Where(t => !_missing.Contains(t)))
+                    {
+                        <image @key="tile" href="@Pdok.MapUrl(tile, aerial: false)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" @onerror="() => _missing.Add(tile)" />
+                    }
                 }
+                <path class="casing" d="@_path" />
+                <path class="line" d="@_path" />
+                <circle class="start" cx="@N(_view.Points[0].Position.X)" cy="@N(_view.Points[0].Position.Y)" r="5" />
+                <circle class="end" cx="@N(_view.Points[^1].Position.X)" cy="@N(_view.Points[^1].Position.Y)" r="5" />
+            </svg>
+            @if (WeatherAt is not null)
+            {
+                <WeatherNow Place="WeatherAt" />
             }
-            <path class="casing" d="@_path" />
-            <path class="line" d="@_path" />
-            <circle class="start" cx="@N(_view.Points[0].Position.X)" cy="@N(_view.Points[0].Position.Y)" r="5" />
-            <circle class="end" cx="@N(_view.Points[^1].Position.X)" cy="@N(_view.Points[^1].Position.Y)" r="5" />
-        </svg>
+        </div>
         @if (_tiles)
         {
             <figcaption class="muted small">Kaart: © Kadaster / PDOK (CC BY 4.0)</figcaption>
+        }
+        @if (WeatherAt is not null)
+        {
+            <WeatherCredit Place="WeatherAt" />
         }
     </figure>
 }
@@ -30,10 +42,18 @@
     [Parameter]
     public string Label { get; set; } = "Kaart van de route";
 
+    /// <summary>De plek waarvan het weer op de kaart staat, als de loper dat heeft aangezet.</summary>
+    [Parameter]
+    public TrackPoint? WeatherAt { get; set; }
+
+    /// <summary>Zoveel ruimte onderaan houdt de route vrij van het weer, ook op een smal scherm.</summary>
+    private const double WeatherRoom = 100;
+
     private Track? _shown;
     private MapView? _view;
     private string _path = "";
     private bool _tiles;
+    private bool _hasWeather;
 
     // Zonder internet: leeg laten, anders tekent de browser een teken voor een kapot plaatje.
     private readonly HashSet<MapTile> _missing = [];
@@ -46,10 +66,30 @@
         }
 
         _shown = Track;
+        var settings = await Data.GetSettingsAsync();
+        Draw(settings.ShowWeather);
+        _tiles = _view!.InNetherlands && settings.ShowMapTiles;
+    }
+
+    protected override void OnInitialized() => Weather.Changed += OnWeatherChanged;
+
+    public void Dispose() => Weather.Changed -= OnWeatherChanged;
+
+    private void OnWeatherChanged() => _ = InvokeAsync(() =>
+    {
+        if (_shown is not null && Weather.IsOn is { } isOn && isOn != _hasWeather)
+        {
+            Draw(isOn);
+            StateHasChanged();
+        }
+    });
+
+    private void Draw(bool withWeather)
+    {
+        _hasWeather = withWeather;
         _missing.Clear();
-        _view = MapView.Fit(Track, 640, 400);
+        _view = MapView.Fit(Track, 640, 400, bottom: withWeather && WeatherAt is not null ? WeatherRoom : 0);
         _path = ShareImage.Path(_view);
-        _tiles = _view.InNetherlands && (await Data.GetSettingsAsync()).ShowMapTiles;
     }
 
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);

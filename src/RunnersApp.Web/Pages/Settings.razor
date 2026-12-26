@@ -2,6 +2,8 @@
 @inject RunnersData Data
 @inject Device Device
 @inject OfflineMaps Offline
+@inject LocalWeather Weather
+@inject NavigationManager Navigation
 
 <PageTitle>Instellingen – Runners App</PageTitle>
 
@@ -19,6 +21,14 @@
     {
         <OfflineAreas />
     }
+    <section class="card stack">
+        <h2>Weer</h2>
+        <label class="check">
+            <input type="checkbox" checked="@_settings.ShowWeather" @onchange="SetWeatherAsync" />
+            <span>Weer bij de start tonen<br /><span class="muted small">Temperatuur, wind en neerslag, op de kaart van je route en bij Opnemen. Komt van Open-Meteo. Die ziet dan je internetadres en waar je start, afgerond op ongeveer een kilometer.</span></span>
+        </label>
+        @Notice(Place.Weather)
+    </section>
     <PaceSettings @ref="_paces" />
     <section class="card stack install">
         <h2>Installeren</h2>
@@ -50,6 +60,8 @@
     private AppSettings _settings = new();
     private PaceSettings? _paces;
     private bool _persistent;
+    private bool _loaded;
+    private bool _shown;
     private Place _place;
     private string? _message;
     private string? _error;
@@ -59,6 +71,20 @@
         _settings = await Data.GetSettingsAsync();
         await Offline.LoadAsync();
         _persistent = await Data.PersistAsync();
+        _loaded = true;
+    }
+
+    // Blazor springt al naar de link als de blokken erboven nog leeg zijn; daarna schuift alles weg.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_loaded && !_shown)
+        {
+            _shown = true;
+            if (Navigation.Uri.EndsWith("#tempo", StringComparison.Ordinal))
+            {
+                await _paces!.ShowAsync();
+            }
+        }
     }
 
     /// <summary>Hoe het afliep, op de plek waar de loper net tikte.</summary>
@@ -89,6 +115,13 @@
     private Task SetTilesAsync(ChangeEventArgs e) => RunAsync(Place.Map, async () =>
     {
         _settings = await Data.UpdateSettingsAsync(s => s with { ShowMapTiles = e.Value is true });
+        return null;
+    });
+
+    private Task SetWeatherAsync(ChangeEventArgs e) => RunAsync(Place.Weather, async () =>
+    {
+        await Weather.TurnAsync(e.Value is true);
+        _settings = await Data.GetSettingsAsync();
         return null;
     });
 
@@ -130,6 +163,7 @@
     private enum Place
     {
         Map,
+        Weather,
         Backup,
         Clear,
     }
