@@ -54,7 +54,7 @@ Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een
 
 Blokken kun je verdelen over blokgroepen, elk met een eigen aantal herhalingen, en alle groepen samen herhaal je als serie. Zo maak je 3 × (4 × 400 m met 1:00 herstel, dan 3:00 herstel): groep 1 is 4 × de 400 meter met herstel, groep 2 is een blok herstel van 3:00, en het aantal series is 3.
 
-Begin met een voorbeeld of maak er zelf een: je schema's staan onder het tabblad Routes, bij Intervalschema's. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
+Begin met een voorbeeld of maak er zelf een: je schema's staan onder het tabblad Routes, bij Intervalschema's. Tik op een schema om het aan te passen, te lopen of te plannen, of kies het bij Opnemen. Tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
 Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; klap de regel onder de kaart open voor een lijst met alle blokken.
 
@@ -94,7 +94,7 @@ De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat v
 
 ### Loop plannen
 
-Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf kan de app niet geven; zet de loop daarvoor in je agenda, die herinnert je een uur van tevoren. Verandert de loop daarna, zet hem dan opnieuw in je agenda.
+Plan een loop vanaf het overzicht, een route of een schema: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf kan de app niet geven; zet de loop daarvoor in je agenda, die herinnert je een uur van tevoren. Verandert de loop daarna, zet hem dan opnieuw in je agenda.
 
 Neem je de loop op rond het geplande moment, of importeer je hem daarna, dan vinkt de app hem af.
 

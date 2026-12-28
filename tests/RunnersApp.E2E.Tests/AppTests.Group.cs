@@ -24,7 +24,7 @@ public sealed partial class AppTests
         await ExpectDrawnAsync(5_310);
         await ClickAsync("Bewaren");
         await _page.GetByLabel("Intervalschema op de kaart").SelectOptionAsync("Samen snel");
-        await ClickLinkAsync("Route lopen");
+        await ClickLinkAsync("Lopen");
         await UnfoldAsync("Samen lopen");
         await Expect(_page.GetByText("Nodig die uit zodra je gestart bent.")).ToBeVisibleAsync();
 

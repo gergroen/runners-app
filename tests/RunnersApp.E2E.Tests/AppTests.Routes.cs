@@ -231,7 +231,7 @@ public sealed partial class AppTests
         await ExpectDrawnAsync(Streets(rows: 2, columns: 0));
         await _page.GetByLabel("Naam").FillAsync("Rechtdoor");
         await ClickAsync("Bewaren");
-        await ClickLinkAsync("Route lopen");
+        await ClickLinkAsync("Lopen");
 
         var left = _page.Locator(".livemap .status");
         await Expect(left).ToHaveTextAsync(LeftText("Rechtdoor", Streets(rows: 2, columns: 0)));
@@ -396,7 +396,7 @@ public sealed partial class AppTests
 
         // Schema en route gaan samen mee naar het lopen, en de blokken schuiven mee met de loper.
         await MoveToAsync(3, 3);
-        await ClickLinkAsync("Route lopen");
+        await ClickLinkAsync("Lopen");
         await ExpectBlocksAsync(fast: 2, easy: 2);
         await ClickAsync("Start");
         await Expect(Block("Tempo")).ToBeVisibleAsync();
@@ -451,7 +451,7 @@ public sealed partial class AppTests
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("1:00");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByText("tempo 1:00, herstel 1:00 · totaal 2:00")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("tempo 1:00, herstel 1:00", new() { Exact = true })).ToBeVisibleAsync();
 
         // Een andere instelling aanpassen laat de tempo's staan.
         await OpenAsync("routes/nieuw");
@@ -500,7 +500,7 @@ public sealed partial class AppTests
         Assert.InRange(await hours.CountAsync(), 6, 7);
 
         // Dezelfde plek vraagt de app niet nog eens op, en de weerdienst krijgt hem niet precies.
-        await ClickLinkAsync("Route lopen");
+        await ClickLinkAsync("Lopen");
         await Expect(_page.Locator(".livemap").GetByRole(AriaRole.Img, new() { Name = now, Exact = true })).ToBeVisibleAsync();
         Assert.Matches(@"\?latitude=\d+(\.\d{1,2})?&longitude=\d+(\.\d{1,2})?&", Assert.Single(_foreignRequests, IsWeather));
 

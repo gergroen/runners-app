@@ -184,13 +184,10 @@ else
                         }
                     </select>
                 </label>
-                <div class="row">
-                    @if (_plan is not null && _plan != _planned?.Plan)
-                    {
-                        <a class="button quiet" href="schemas/@_plan.Id?lopen=true">Aanpassen</a>
-                    }
-                    <a class="button quiet" href="schemas">@(_plans.Count == 0 ? "Schema kiezen of maken" : "Alle schema's")</a>
-                </div>
+                @if (_plans.Count == 0)
+                {
+                    <div class="row"><a class="button quiet" href="schemas">Schema kiezen of maken</a></div>
+                }
                 @if (_plan is not null)
                 {
                     <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>

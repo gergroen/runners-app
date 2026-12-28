@@ -11,6 +11,13 @@
     <h1 tabindex="-1">@Heading</h1>
     @if (_ready)
     {
+        @if (_existing is not null)
+        {
+            <div class="row">
+                <a class="button" href="opnemen?schema=@_existing.Id">Lopen</a>
+                <a class="button quiet" href="gepland/nieuw?schema=@_existing.Id">Loop plannen</a>
+            </div>
+        }
         <CheckedForm Submitted="SaveAsync">
             <section class="card stack">
                 <TextField Label="Naam" @bind-Value="_name" Check="@(t => FieldChecks.Name(t, _otherNames, "Je hebt al een schema met deze naam."))" maxlength="100" placeholder="@DefaultName" />
@@ -87,7 +94,7 @@
             }
             <div class="row">
                 <button class="button" type="submit">Bewaren</button>
-                <a class="button quiet" href="@Back(Id)">Annuleren</a>
+                <a class="button quiet" href="schemas">Annuleren</a>
                 @if (_existing is not null)
                 {
                     <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
@@ -129,11 +136,6 @@
 
     /// <summary>Begin met dit voorbeeld (<see cref="PlanTemplate.Key"/>).</summary>
     [SupplyParameterFromQuery(Name = "voorbeeld")] public string? Example { get; set; }
-
-    /// <summary>Wie vanaf Opnemen kwam, gaat daar weer heen, met dit schema gekozen.</summary>
-    [SupplyParameterFromQuery(Name = "lopen")] public bool ForRun { get; set; }
-
-    private string Back(Guid? plan) => ForRun ? $"opnemen?schema={plan}" : "schemas";
 
     private string Heading => Id is null ? "Nieuw schema" : "Schema aanpassen";
 
@@ -226,7 +228,7 @@
         {
             await Data.SavePlanAsync(plan);
             _saved = Entered;
-            Navigation.NavigateTo(Back(plan.Id));
+            Navigation.NavigateTo("schemas");
         }
         catch (StorageException e)
         {

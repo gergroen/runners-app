@@ -181,11 +181,20 @@ public sealed partial class AppTests
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Jouw schema's" })).ToBeVisibleAsync();
 
         // Nog een keer hetzelfde voorbeeld krijgt een naam die vrij is.
-        await _page.Locator("a.item").Filter(new() { HasText = "Piramide" }).ClickAsync();
+        await _page.Locator("a[href*='voorbeeld=piramide']").ClickAsync();
         await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Piramide 2");
         await ClickLinkAsync("Annuleren");
-        await ClickLinkAsync("Piramide lopen");
+
+        // Een tik op het schema opent het. Vandaar kun je het lopen of plannen.
+        var chosen = _page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).Locator("option:checked");
+        await OwnPlan("Piramide").ClickAsync();
+        await ClickLinkAsync("Loop plannen");
+        await Expect(chosen).ToHaveTextAsync("Piramide");
+        await _page.GoBackAsync();
+        await ClickLinkAsync("Lopen");
         await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
+        await Expect(chosen).ToHaveTextAsync("Piramide");
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Schema kiezen of maken" })).ToHaveCountAsync(0);
     }
 
     [Fact]

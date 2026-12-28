@@ -374,13 +374,13 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await HoldPauseAsync();
         await ClickAsync("Stoppen");
 
-        // Zonder de tweede groep is het weer een gewoon schema. Wie vanaf Opnemen komt, gaat daar na het bewaren weer heen.
-        await ClickLinkAsync("Aanpassen");
+        // Zonder de tweede groep is het weer een gewoon schema.
+        await OpenAsync("schemas");
+        await OwnPlan("Interval").ClickAsync();
         await Expect(series).ToHaveValueAsync("3");
         await two.GetByRole(AriaRole.Button, new() { Name = "Groep verwijderen" }).ClickAsync();
         await Expect(series).ToHaveCountAsync(0);
-        await ClickAsync("Bewaren");
-        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
+        await SaveAndRunPlanAsync();
         await Expect(_page.GetByText("2 × (tempo 1:00, herstel 1:30) · totaal 5:00")).ToBeVisibleAsync();
     }
 
@@ -534,14 +534,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         Assert.InRange(await PageHeightAsync(), height, int.MaxValue);
         await ClickAsync("Blok 2 verwijderen");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Interval lopen", Exact = true })).ToBeVisibleAsync();
+        await Expect(OwnPlan("Interval")).ToBeVisibleAsync();
         await ClickLinkAsync("Nieuw schema");
         await _page.GetByLabel("Naam").FillAsync("interval");
         await ClickAsync("Bewaren");
         await Expect(problems).ToHaveTextAsync("Je hebt al een schema met deze naam.");
         await _page.GetByLabel("Naam").FillAsync("");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Interval 2 lopen", Exact = true })).ToBeVisibleAsync();
+        await Expect(OwnPlan("Interval 2")).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -648,9 +648,15 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     private async Task SaveAndRunPlanAsync(string name = "Interval")
     {
         await ClickAsync("Bewaren");
-        await ClickLinkAsync($"{name} lopen");
+        await OwnPlan(name).ClickAsync();
+        await ClickLinkAsync("Lopen");
         await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
     }
+
+    /// <summary>Een bewaard schema in de lijst; de voorbeelden eronder kunnen net zo heten.</summary>
+    private ILocator OwnPlan(string name) => _page.Locator("section")
+        .Filter(new() { Has = _page.GetByRole(AriaRole.Heading, new() { Name = "Jouw schema's" }) })
+        .GetByText(name, new() { Exact = true });
 
     /// <summary>Wat de app naar het klembord stuurde. Het echte is niet in elke browser te lezen.</summary>
     private Task<string> CopiedAsync() => _page.EvaluateAsync<string>("window.copied");
