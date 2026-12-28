@@ -111,8 +111,8 @@ public sealed class OfflineMaps(PdokClient pdok, MapCache cache, RunnersData dat
 
     private static IEnumerable<string> ImageUrls(OfflineArea area) => area.MapTiles().Where(Pdok.Covers).Select(t => Pdok.MapUrl(t, aerial: false));
 
-    /// <summary>De gekleurde kaart van een oudere app. Zolang de omgeving niet is bijgewerkt, toont de service worker die nog.</summary>
-    private static IEnumerable<string> OldUrls(OfflineArea area) => area.MapTiles().Where(Pdok.Covers).Select(Pdok.ColorMapUrl);
+    /// <summary>De grijze kaart van een oudere app. Zolang de omgeving niet is bijgewerkt, toont de service worker die nog.</summary>
+    private static IEnumerable<string> OldUrls(OfflineArea area) => area.MapTiles().Where(Pdok.Covers).Select(Pdok.GrayMapUrl);
 
     private async Task FetchAsync(OfflineArea area, bool refresh)
     {

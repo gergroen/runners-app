@@ -333,6 +333,20 @@ public sealed partial class AppTests
         await Expect(_page.Locator(".livemap image[href*='EPSG:3857/17/']")).ToHaveCountAsync(0);
         var tile = await _page.Locator(".livemap image[href*='EPSG:3857/15/']").First.GetAttributeAsync("href");
         Assert.True(await _page.EvaluateAsync<bool>("async url => { const image = new Image(); image.src = url; await image.decode(); return image.naturalWidth > 0; }", tile));
+
+        // Een omgeving uit de tijd van de grijze kaart blijft zonder internet zichtbaar, en gaat bij verwijderen ook echt weg.
+        Assert.Contains("/standaard/", tile, StringComparison.Ordinal);
+        Assert.True(await _page.EvaluateAsync<bool>("""
+            async url => {
+                const cache = await caches.open('offline-map');
+                await cache.put(url.replace('/standaard/', '/grijs/'), await cache.match(url));
+                await cache.delete(url);
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                return image.naturalWidth > 0;
+            }
+            """, tile));
         await _page.GetByLabel("Naam").FillAsync("Zonder internet");
         await ClickAsync("Bewaren");
         await Expect(Heading("Zonder internet")).ToBeVisibleAsync();
@@ -363,7 +377,6 @@ public sealed partial class AppTests
         }
 
         await ClickAsync("Bewaren");
-        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
         await Expect(_page.GetByText("2 × (tempo 100 m, herstel 50 m)")).ToBeVisibleAsync();
         await OpenAsync("routes/nieuw");
         await OpenMapAsync();
@@ -438,8 +451,7 @@ public sealed partial class AppTests
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("1:00");
         await ClickAsync("Bewaren");
-        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
-        await Expect(_page.GetByText("tempo 1:00, herstel 1:00")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("tempo 1:00, herstel 1:00 · totaal 2:00")).ToBeVisibleAsync();
 
         // Een andere instelling aanpassen laat de tempo's staan.
         await OpenAsync("routes/nieuw");
@@ -518,7 +530,7 @@ public sealed partial class AppTests
         var setting = _page.GetByLabel("Weer bij de start tonen");
         await Expect(setting).ToBeCheckedAsync();
         await setting.UncheckAsync();
-        await _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Opnemen" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" }).GetByRole(AriaRole.Link, new() { Name = "Opnemen" }).ClickAsync();
         await UnfoldAsync("Weer bij de start");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Weer tonen" })).ToBeVisibleAsync();
     }

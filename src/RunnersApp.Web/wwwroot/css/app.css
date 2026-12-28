@@ -260,21 +260,13 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .choices { gap: .4rem; }
 .choice { padding: 0 .8rem; font-size: .9rem; }
 .choice[aria-pressed=true] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
-.days { display: flex; justify-content: space-between; padding: 0; border: 0; }
-.days legend { padding: 0; margin-bottom: .4rem; }
-.days label { position: relative; }
-.days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.days span { display: grid; place-content: center; width: 44px; height: 44px; border: 1px solid var(--axis); border-radius: 50%; }
-.days :checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); font-weight: 600; }
-.days :focus-visible + span { outline: 3px solid var(--action); outline-offset: 2px; }
 .check { display: flex; gap: .7rem; align-items: flex-start; }
-.card.check { cursor: pointer; }
-.card.check:has(:checked) { border-color: var(--action); }
 .check input { width: 22px; height: 22px; margin: .1rem 0 0; flex: none; accent-color: var(--action); }
 
 .segments { display: inline-flex; justify-self: start; border: 1px solid var(--axis); border-radius: 999px; overflow: hidden; }
-.segments button { min-height: 44px; padding: 0 1rem; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
-.segments button[aria-pressed=true] { background: var(--action); color: var(--action-ink); font-weight: 600; }
+.segments button, .segments a { min-height: 44px; padding: 0 1rem; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.segments a { display: grid; place-content: center; text-decoration: none; }
+.segments button[aria-pressed=true], .segments a[aria-current=page] { background: var(--action); color: var(--action-ink); font-weight: 600; }
 
 /* Kaart en grafiek */
 .map { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--page); }
@@ -301,19 +293,7 @@ legend { padding: 0 .4rem; font-weight: 600; }
 .livemap > .map.drawing { height: clamp(16rem, 48vh, 34rem); cursor: crosshair; }
 .credits { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .credits .link { flex: none; }
-.map image, .map .ground { pointer-events: none; }
-/* De grijze kaart met wat meer contrast. In het donker keert hij om; de tint houdt het water dan blauw. */
-.ground { isolation: isolate; }
-.ground .paper, .ground .flip, .ground .lift { fill: #fff; }
-.ground .contrast { fill: #888; mix-blend-mode: color-burn; }
-.ground .flip, .ground .tint, .ground .lift { display: none; }
-.ground .flip { mix-blend-mode: difference; }
-.ground .tint { fill: #3a7bd5; mix-blend-mode: hue; }
-.ground .lift { opacity: .1; }
-@media (prefers-color-scheme: dark) {
-  .ground .flip, .ground .lift { display: inline; }
-  @supports (mix-blend-mode: hue) { .ground .tint { display: inline; } }
-}
+.map image { pointer-events: none; }
 .map .trail { fill: none; stroke: var(--series); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .map .area { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 5; pointer-events: none; }
 .map .mark { pointer-events: none; }

@@ -272,55 +272,6 @@ public class PlanningTests
         Assert.EndsWith("END:VEVENT\r\nEND:VCALENDAR\r\n", unfolded, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Training_plans_are_complete_and_build_up_gently()
-    {
-        Assert.All(TrainingPlan.All, plan =>
-        {
-            Assert.All(plan.Weeks, w => Assert.Equal(plan.RunsPerWeek, w.Count));
-            Assert.All(plan.Weeks.SelectMany(w => w), r => Assert.True(r.Plan is { IsValid: true } ^ r.Meters is > 0, r.Name));
-            Assert.Null(plan.CheckDays([.. TrainingPlan.UsualDays]));
-            Assert.Equal("Kies 3 dagen; je hebt er nu 1.", plan.CheckDays([DayOfWeek.Monday]));
-
-            // Geen week vraagt opeens veel meer dan de zwaarste ervoor.
-            List<double> minutes = [.. plan.Weeks.Select(w => w.Sum(r => PlannedRun.Estimate(r.Plan, r.Meters, Paces).TotalMinutes))];
-            for (var i = 1; i < minutes.Count; i++)
-            {
-                Assert.InRange(minutes[i] / minutes.Take(i).Max(), 0.5, 1.2);
-            }
-        });
-    }
-
-    [Fact]
-    public void Training_plan_is_put_on_the_chosen_days()
-    {
-        // Zelf gemaakt: de naam van een echte tijdzone verschilt per systeem.
-        var summer = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
-            DateTime.MinValue.Date,
-            DateTime.MaxValue.Date,
-            TimeSpan.FromHours(1),
-            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
-            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 10, 5, DayOfWeek.Sunday));
-        var zone = TimeZoneInfo.CreateCustomTimeZone("nl", Winter, "nl", "nl", "nl", [summer]);
-        var plan = TrainingPlan.Find("5km")!;
-
-        // Woensdag 11 maart 2026: dinsdag is al geweest, dus de eerste week begint op maandag 16 maart.
-        var runs = plan.Schedule([DayOfWeek.Sunday, DayOfWeek.Tuesday, DayOfWeek.Thursday], new TimeOnly(19, 0), Utc(3, 11, 12), zone);
-
-        Assert.Equal(27, runs.Count);
-        Assert.Equal(new DateTimeOffset(2026, 3, 17, 19, 0, 0, Winter), runs[0].StartsAt);
-        Assert.Equal([DayOfWeek.Tuesday, DayOfWeek.Thursday, DayOfWeek.Sunday], runs.Take(3).Select(r => r.StartsAt.DayOfWeek));
-
-        // Vanaf 29 maart geldt de zomertijd: het blijft 7 uur 's avonds.
-        Assert.Equal(new DateTimeOffset(2026, 3, 31, 19, 0, 0, TimeSpan.FromHours(2)), runs[6].StartsAt);
-        Assert.Single(runs.Select(r => r.Training!.Id).Distinct());
-        Assert.Equal([1, 1, 1, 2], runs.Take(4).Select(r => r.Training!.Week));
-        Assert.All(runs, r => Assert.True(r.IsValid));
-
-        // Op maandag begint hij dezelfde week nog.
-        Assert.Equal(new DateOnly(2026, 3, 10), DateOnly.FromDateTime(plan.Schedule([.. TrainingPlan.UsualDays], new TimeOnly(19, 0), Utc(3, 9, 12), zone)[0].StartsAt.DateTime));
-    }
-
     private static RunBriefing Brief(bool withWeather)
     {
         var track = new Track([new(Amsterdam.Latitude, Amsterdam.Longitude), new(Amsterdam.Latitude + (5_000 / 111_195d), Amsterdam.Longitude)]);

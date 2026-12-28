@@ -87,7 +87,7 @@
             }
             <div class="row">
                 <button class="button" type="submit">Bewaren</button>
-                <a class="button quiet" href="schemas">Annuleren</a>
+                <a class="button quiet" href="@Back(Id)">Annuleren</a>
                 @if (_existing is not null)
                 {
                     <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
@@ -129,6 +129,11 @@
 
     /// <summary>Begin met dit voorbeeld (<see cref="PlanTemplate.Key"/>).</summary>
     [SupplyParameterFromQuery(Name = "voorbeeld")] public string? Example { get; set; }
+
+    /// <summary>Wie vanaf Opnemen kwam, gaat daar weer heen, met dit schema gekozen.</summary>
+    [SupplyParameterFromQuery(Name = "lopen")] public bool ForRun { get; set; }
+
+    private string Back(Guid? plan) => ForRun ? $"opnemen?schema={plan}" : "schemas";
 
     private string Heading => Id is null ? "Nieuw schema" : "Schema aanpassen";
 
@@ -221,7 +226,7 @@
         {
             await Data.SavePlanAsync(plan);
             _saved = Entered;
-            Navigation.NavigateTo($"opnemen?schema={plan.Id}");
+            Navigation.NavigateTo(Back(plan.Id));
         }
         catch (StorageException e)
         {

@@ -1,15 +1,13 @@
 @page "/gepland"
 @inject RunnersData Data
+@inject Device Device
 @inject TimeProvider Time
 
 <PageTitle>Geplande lopen – Runners App</PageTitle>
 
 <div class="page">
     <h1 tabindex="-1">Geplande lopen</h1>
-    <div class="row">
-        <a class="button" href="gepland/nieuw">Loop plannen</a>
-        <a class="button quiet" href="trainingsplan">Trainingsplan</a>
-    </div>
+    <div class="row"><a class="button" href="gepland/nieuw">Loop plannen</a></div>
     @if (_runs is not null)
     {
         var (past, coming) = (_runs.Where(IsPast).Reverse().ToList(), _runs.Where(r => !IsPast(r)).ToList());
@@ -28,6 +26,18 @@
                 </details>
             }
         }
+        var fromTraining = coming.Count(r => r.Training is not null);
+        @if (fromTraining > 0)
+        {
+            <section class="card stack">
+                <p>Er @(fromTraining == 1 ? "staat nog 1 loop" : $"staan nog {Dutch.Number(fromTraining)} lopen") uit een trainingsplan. Dat onderdeel zit niet meer in de app, maar lopen kun je ze gewoon.</p>
+                <div class="row"><button class="button quiet" type="button" @onclick="RemoveTrainingRunsAsync">Trainingsplan weghalen</button></div>
+                @if (_error is not null)
+                {
+                    <p class="message error" role="alert">@_error</p>
+                }
+            </section>
+        }
         @if (past.Count > 0)
         {
             <details>
@@ -39,12 +49,32 @@
 </div>
 
 @code {
-    /// <summary>Een trainingsplan zet er tientallen klaar; het gaat om de eerste.</summary>
+    /// <summary>Het gaat om de eerste; de rest is een tik verder.</summary>
     private const int Shown = 5;
 
     private IReadOnlyList<PlannedRun>? _runs;
+    private string? _error;
 
     protected override async Task OnInitializedAsync() => _runs = await Data.GetPlannedRunsAsync();
+
+    private async Task RemoveTrainingRunsAsync()
+    {
+        if (!await Device.ConfirmAsync("Alle lopen uit je trainingsplan weghalen? Wat je gelopen hebt, blijft."))
+        {
+            return;
+        }
+
+        try
+        {
+            _error = null;
+            await Data.DeleteTrainingRunsAsync();
+            _runs = await Data.GetPlannedRunsAsync();
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
 
     private bool IsPast(PlannedRun run) => run.IsPast(Time.GetUtcNow());
 }

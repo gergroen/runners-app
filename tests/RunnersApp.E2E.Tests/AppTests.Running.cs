@@ -1,11 +1,15 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using RunnersApp.Core.Intervals;
+using RunnersApp.Core.Planning;
+using RunnersApp.Core.Storage;
 using static Microsoft.Playwright.Assertions;
 
 namespace RunnersApp.E2E.Tests;
 
-/// <summary>Het scherm tijdens het lopen, en alles eromheen: trainingsplan, weekdoel, schoenen en back-up.</summary>
+/// <summary>Het scherm tijdens het lopen, en alles eromheen: planning, weekdoel, schoenen, schema's en back-up.</summary>
 public sealed partial class AppTests
 {
     [Fact]
@@ -21,7 +25,7 @@ public sealed partial class AppTests
         await _page.EvaluateAsync("scrollTo(0, document.documentElement.scrollHeight)");
         Assert.NotEqual(0, await _page.EvaluateAsync<double>("scrollY"));
         await ClickAsync("Start");
-        await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" })).ToHaveCountAsync(0);
         await Expect(_page.GetByRole(AriaRole.Timer)).ToBeInViewportAsync(new() { Ratio = 1 });
 
         await WalkAsync(seconds: 350, metersPerSecond: 3);
@@ -37,14 +41,14 @@ public sealed partial class AppTests
 
         // Een korte tik is een mouw of een regendruppel.
         await ClickAsync("Pauze ingedrukt houden");
-        await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" })).ToHaveCountAsync(0);
         await HoldPauseAsync();
-        await Expect(_page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" })).ToBeVisibleAsync();
 
         // Verder begint net als Start bovenaan.
         await _page.EvaluateAsync("scrollTo(0, document.documentElement.scrollHeight)");
         await ClickAsync("Verder");
-        await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" })).ToHaveCountAsync(0);
         await Expect(_page.GetByRole(AriaRole.Timer)).ToBeInViewportAsync(new() { Ratio = 1 });
         await HoldPauseAsync();
         await _page.GetByLabel("Naam").FillAsync("Met de stem");
@@ -57,29 +61,37 @@ public sealed partial class AppTests
         await Expect(_page.GetByText(new Regex("^Bij 0,[4-7] km$"))).ToBeVisibleAsync();
     }
 
+    /// <summary>De app maakte een tijd trainingsplannen. Wat toen is ingepland, blijft bruikbaar en kan in een keer weg.</summary>
     [Fact]
-    public async Task Training_plan_is_scheduled_run_and_ticked_off()
+    public async Task Runs_from_an_old_training_plan_still_work_and_can_be_removed()
     {
+        var training = Guid.CreateVersion7();
+        PlannedRun Run(string name, TimeSpan away, int week) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            Name = name,
+            StartsAt = DateTimeOffset.Now + away,
+            Advice = "Tempo is rustig hardlopen.",
+            Plan = PlanTemplate.Find("beginnen")!.Plan,
+            Training = new TrainingStep(training, "5km", week),
+        };
+        var own = Run("Zelf gepland", TimeSpan.FromDays(3), 1) with { Training = null };
+        var backup = new Backup
+        {
+            ExportedAt = DateTimeOffset.Now,
+            PlannedRuns = [Run("Eerste", TimeSpan.FromHours(1), 1), Run("Tweede", TimeSpan.FromDays(2), 1), own],
+        };
         await FakeWalkAsync();
-        await OpenAsync("trainingsplan");
-        await _page.GetByText("Van 5 naar 10 kilometer").ClickAsync();
-        await _page.GetByText("Naar 5 kilometer").ClickAsync();
-        await _page.GetByLabel("wo", new() { Exact = true }).CheckAsync();
-        await ClickAsync("Inplannen");
-        await Expect(_page.GetByText("Kies 3 dagen")).ToBeVisibleAsync();
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Plan stoppen" })).ToHaveCountAsync(0);
-        await _page.GetByLabel("wo", new() { Exact = true }).UncheckAsync();
-        await ClickAsync("Inplannen");
-        await Expect(_page.GetByText("Week 1 van 9. 0 van de 27 lopen gelopen.")).ToBeVisibleAsync();
-
-        var calendar = await File.ReadAllTextAsync(
-            (await (await _page.RunAndWaitForDownloadAsync(() => ClickAsync("Alles in je agenda"))).PathAsync())!, TestContext.Current.CancellationToken);
-        Assert.Equal(27, Regex.Count(calendar, "BEGIN:VEVENT"));
-        Assert.Equal(27, Regex.Count(calendar, "TRIGGER:-PT60M|TRIGGER:-PT1H"));
+        await OpenAsync("instellingen");
+        await UnfoldAsync("Back-up");
+        await _page.GetByLabel("Back-up terugzetten").SetInputFilesAsync(new FilePayload { Name = "backup.json", MimeType = "application/json", Buffer = Encoding.UTF8.GetBytes(backup.ToJson()) });
+        await Expect(_page.GetByText("3 geplande lopen")).ToBeVisibleAsync();
 
         // Starten vanuit de planning: het schema zit er al in, en na afloop is de loop afgevinkt.
+        await OpenAsync("gepland");
+        await Expect(_page.GetByText("Er staan nog 2 lopen uit een trainingsplan.")).ToBeVisibleAsync();
         await _page.Locator(".item").First.ClickAsync();
-        await Expect(_page.GetByText("Naar 5 kilometer, week 1 van 9")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Tempo is rustig hardlopen.")).ToBeVisibleAsync();
         await ClickLinkAsync("Loop starten");
         await Expect(_page.GetByRole(AriaRole.Region, new() { Name = "Geplande loop" })).ToBeVisibleAsync();
         await ClickAsync("Start");
@@ -90,20 +102,21 @@ public sealed partial class AppTests
         await _page.WaitForTimeoutAsync(5_500);
         await HoldPauseAsync();
         await ClickAsync("Afronden en bewaren");
-        await Expect(_page.GetByText("week 1 van je trainingsplan")).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Eerste" })).ToBeVisibleAsync();
         await UnfoldAsync("Blokken");
         await Expect(_page.GetByRole(AriaRole.Cell, new() { Name = "Warming-up" })).ToBeVisibleAsync();
 
-        await OpenAsync("trainingsplan");
-        await Expect(_page.GetByText("Week 1 van 9. 1 van de 27 lopen gelopen.")).ToBeVisibleAsync();
+        await OpenAsync("gepland");
+        await Expect(_page.GetByText("Er staat nog 1 loop uit een trainingsplan.")).ToBeVisibleAsync();
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
-        await ClickAsync("Plan stoppen");
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Inplannen" })).ToBeVisibleAsync();
+        await ClickAsync("Trainingsplan weghalen");
+        await Expect(_page.GetByText("uit een trainingsplan")).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Zelf gepland" })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Tweede" })).ToHaveCountAsync(0);
 
         // Wat gelopen is, blijft. Hoort het er toch niet bij, dan kan het los.
-        await OpenAsync("gepland");
         await _page.GetByText("Geweest (1)").ClickAsync();
-        await _page.Locator(".item").ClickAsync();
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Eerste" }).ClickAsync();
         await ClickAsync("Toch niet deze");
         await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Loop starten" })).ToBeVisibleAsync();
     }
@@ -154,14 +167,20 @@ public sealed partial class AppTests
     [Fact]
     public async Task Example_becomes_an_own_schedule()
     {
-        await OpenAsync("schemas");
+        // Schema's staan bij de routes, onder hetzelfde tabblad.
+        var tab = _page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" }).GetByRole(AriaRole.Link, new() { Name = "Routes" });
+        await OpenAsync();
+        await tab.ClickAsync();
+        await ClickLinkAsync("Intervalschema's");
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Intervalschema's" })).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(tab).ToHaveClassAsync("active");
         await _page.GetByRole(AriaRole.Link, new() { Name = "Piramide" }).ClickAsync();
         await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Piramide");
+        await Expect(tab).ToHaveClassAsync("active");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).Locator("option:checked")).ToHaveTextAsync("Piramide");
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Jouw schema's" })).ToBeVisibleAsync();
 
         // Nog een keer hetzelfde voorbeeld krijgt een naam die vrij is.
-        await ClickLinkAsync("Alle schema's");
         await _page.Locator("a.item").Filter(new() { HasText = "Piramide" }).ClickAsync();
         await Expect(_page.GetByLabel("Naam")).ToHaveValueAsync("Piramide 2");
         await ClickLinkAsync("Annuleren");

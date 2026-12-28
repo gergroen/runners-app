@@ -26,13 +26,12 @@ public static class Pdok
     // Hierbij wil je dichtbij beginnen; bij een woonplaats of gemeente eerst het overzicht.
     private static readonly HashSet<string> ExactTypes = ["adres", "weg", "postcode", "perceel", "hectometerpaal"];
 
-    /// <summary>De grijze kaart: op de gekleurde valt een oranje route weg op de gele en oranje wegen.</summary>
     public static string MapUrl(MapTile tile, bool aerial) => aerial
         ? $"https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/{Place(tile)}.jpeg"
-        : $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/{Place(tile)}.png";
+        : $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/{Place(tile)}.png";
 
-    /// <summary>De gekleurde kaart, die nog bij omgevingen staat die met een oudere app bewaard zijn.</summary>
-    public static string ColorMapUrl(MapTile tile) => $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/{Place(tile)}.png";
+    /// <summary>De grijze kaart, die nog bij omgevingen staat die met een oudere app bewaard zijn.</summary>
+    public static string GrayMapUrl(MapTile tile) => $"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/{Place(tile)}.png";
 
     private static string Place(MapTile tile) => string.Create(CultureInfo.InvariantCulture, $"EPSG:3857/{tile.Zoom}/{tile.X}/{tile.Y}");
 

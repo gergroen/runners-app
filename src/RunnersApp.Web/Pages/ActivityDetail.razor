@@ -50,7 +50,7 @@
                 <dl class="facts">
                     @if (_planned is not null)
                     {
-                        <div><dt>Gepland</dt><dd><a href="gepland/@_planned.Id">@_planned.Name</a>@(TrainingWeek is { } week ? $", {week}" : "")</dd></div>
+                        <div><dt>Gepland</dt><dd><a href="gepland/@_planned.Id">@_planned.Name</a></dd></div>
                     }
                     @if (_shoe is not null)
                     {
@@ -143,8 +143,6 @@ else if (_loaded)
     private PlannedRun? _planned;
     private Shoe? _shoe;
     private string? _error;
-
-    private string? TrainingWeek => _planned?.Training is { } step ? $"week {step.Week} van je trainingsplan" : null;
 
     protected override async Task OnParametersSetAsync()
     {

@@ -20,7 +20,6 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 - Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
 - Het weer bij de start: temperatuur, wind en neerslag op de kaart, en de neerslag voor de komende 6 uur
 - Een loop plannen op een dag en tijd, met advies over verlichting en kleding, en in je agenda zetten
-- Een trainingsplan naar 5 of 10 kilometer, dat zich afvinkt als je loopt
 - Een geplande loop promoten met een afbeelding: tijdstip, startlocatie, route, schema, weer en advies
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
 
@@ -55,7 +54,7 @@ Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een
 
 Blokken kun je verdelen over blokgroepen, elk met een eigen aantal herhalingen, en alle groepen samen herhaal je als serie. Zo maak je 3 × (4 × 400 m met 1:00 herstel, dan 3:00 herstel): groep 1 is 4 × de 400 meter met herstel, groep 2 is een blok herstel van 3:00, en het aantal series is 3.
 
-Begin met een voorbeeld of maak er zelf een, op de pagina Intervalschema's. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
+Begin met een voorbeeld of maak er zelf een: je schema's staan onder het tabblad Routes, bij Intervalschema's. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
 Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; klap de regel onder de kaart open voor een lijst met alle blokken.
 
@@ -79,7 +78,7 @@ Op een iPhone opent een link in Safari en niet in de app op het beginscherm. Pla
 
 Tik op de kaart waar je langs wilt; de app zoekt een weg over paden en straten en telt de afstand. Voetpaden gaan voor, dan fietspaden en onverharde paden, dan straten en pas als laatste doorgaande wegen. Een klein stukje om mag daarvoor, een grote omweg niet. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
 
-Weet je geen route, zet dan alleen het startpunt neer en laat een rondje maken ([LoopRoute.cs](src/RunnersApp.Core/Routes/LoopRoute.cs)). De app probeert een paar richtingen en kiest het rondje dat het dichtst bij je afstand komt en het minst over dezelfde weg terugloopt. Meestal scheelt het minder dan 10 procent; in een dorp met weinig wegen lukt het soms niet.
+Weet je geen route, zet dan alleen het startpunt neer en laat een rondje maken ([LoopRoute.cs](src/RunnersApp.Core/Routes/LoopRoute.cs)). De app past de grootte aan tot de lengte klopt, haalt doodlopende stukjes eruit en probeert een andere richting als het niet lukt. Meestal scheelt het minder dan 10 procent; in een dorp met weinig wegen lukt het soms niet.
 
 Een bewaarde route kun je delen als link, downloaden als GPX voor je horloge, en volgen bij Opnemen: je ziet dan waar je bent, hoe ver het nog is en of je van de route af bent. Dat werkt ook zonder internet; de kaartachtergrond is er dan alleen in een bewaarde omgeving.
 
@@ -97,7 +96,7 @@ De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat v
 
 Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf kan de app niet geven; zet de loop daarvoor in je agenda, die herinnert je een uur van tevoren. Verandert de loop daarna, zet hem dan opnieuw in je agenda.
 
-Een trainingsplan ([TrainingPlan.cs](src/RunnersApp.Core/Planning/TrainingPlan.cs)) zet drie lopen per week voor je klaar, op de dagen die jij kiest. Loop je er een, dan vinkt de app hem af. De plannen zijn algemeen en kennen jouw lichaam niet; bij klachten gaat het advies van een arts of fysiotherapeut voor.
+Neem je de loop op rond het geplande moment, of importeer je hem daarna, dan vinkt de app hem af.
 
 - **Verlichting**: de app rekent zelf uit waar de zon staat ([Sun.cs](src/RunnersApp.Core/Planning/Sun.cs)) en kijkt of het tijdens je loop schemerig of donker is. Dat werkt ook zonder internet. Waar lantaarns staan weet hij niet.
 - **Weer**: de verwachting voor de uren dat je loopt, tot ongeveer 13 dagen vooruit. Meer dan 5 dagen vooruit is die nog onzeker.

@@ -58,10 +58,6 @@
                     <p>@run.Advice</p>
                 }
                 <dl class="facts">
-                    @if (run.Training is { } training && TrainingPlan.Find(training.Key) is { } program)
-                    {
-                        <div><dt>Plan</dt><dd><a href="trainingsplan">@program.Name</a>, week @training.Week van @program.Weeks.Count</dd></div>
-                    }
                     @if (run.Meters is { } meters && briefing.Route is null)
                     {
                         <div><dt>Afstand</dt><dd>@Dutch.Kilometers(meters, meters % 1000 == 0 ? 0 : 1)</dd></div>

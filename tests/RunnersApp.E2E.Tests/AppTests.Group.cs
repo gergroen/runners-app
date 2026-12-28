@@ -191,7 +191,7 @@ public sealed partial class AppTests
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" }).GetByLabel("Lengte").FillAsync(fast);
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync(easy);
-        await ClickAsync("Bewaren");
+        await SaveAndRunPlanAsync(name);
         await Expect(Button("Start")).ToBeVisibleAsync();
     }
 

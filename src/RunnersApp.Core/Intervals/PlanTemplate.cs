@@ -29,12 +29,12 @@ public sealed record PlanTemplate(string Key, string For, IntervalPlan Plan)
 
     public static PlanTemplate? Find(string? key) => All.FirstOrDefault(t => t.Key == key);
 
-    internal static IntervalPlan Timed(string name, double warmUp, int repeats, IntervalBlock fast, IntervalBlock easy, double coolDown) =>
+    private static IntervalPlan Timed(string name, double warmUp, int repeats, IntervalBlock fast, IntervalBlock easy, double coolDown) =>
         Create(name, warmUp, repeats, [fast, easy], coolDown);
 
-    internal static IntervalBlock Fast(double minutes) => new(BlockKind.Fast, minutes * Minute);
+    private static IntervalBlock Fast(double minutes) => new(BlockKind.Fast, minutes * Minute);
 
-    internal static IntervalBlock Easy(double minutes) => new(BlockKind.Recovery, minutes * Minute);
+    private static IntervalBlock Easy(double minutes) => new(BlockKind.Recovery, minutes * Minute);
 
     private static IntervalBlock Meters(double meters) => new(BlockKind.Fast, Meters: meters);
 

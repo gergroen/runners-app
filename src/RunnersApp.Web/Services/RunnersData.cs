@@ -135,9 +135,9 @@ public sealed class RunnersData(LocalStore store, TimeProvider time) : IDisposab
     public async Task SavePlannedRunsAsync(params IReadOnlyList<PlannedRun> runs) =>
         await store.WriteAsync(PutPlanned(Merge(await GetPlannedRunsAsync(), runs, r => r.Id)));
 
-    /// <summary>Haalt van een trainingsplan weg wat nog moet komen. Wat gelopen is, blijft staan.</summary>
-    public async Task DeleteTrainingAsync(Guid trainingId) =>
-        await store.WriteAsync(PutPlanned([.. (await GetPlannedRunsAsync()).Where(r => r.Training?.Id != trainingId || r.IsDone)]));
+    /// <summary>Haalt de lopen uit een oud trainingsplan weg. Wat gelopen is, blijft staan.</summary>
+    public async Task DeleteTrainingRunsAsync() =>
+        await store.WriteAsync(PutPlanned([.. (await GetPlannedRunsAsync()).Where(r => r.Training is null || r.IsDone)]));
 
     public async Task<IReadOnlyList<Shoe>> GetShoesAsync() =>
         [.. (await store.GetAsync(Settings, ShoesKey, Json.ShoeArray) ?? []).OrderBy(s => s.IsRetired).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];

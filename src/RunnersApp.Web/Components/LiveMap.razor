@@ -13,13 +13,9 @@
                 var (shiftX, shiftY) = window.ShiftFrom(drawn);
                 <g class="moving" data-zoom="@N(window.Zoom)">
                     <g transform="translate(@N(shiftX) @N(shiftY))">
-                        @if (_tiles && _aerial)
+                        @if (_tiles)
                         {
                             @Tiles(window, drawn)
-                        }
-                        else if (_tiles)
-                        {
-                            <MapGround>@Tiles(window, drawn)</MapGround>
                         }
                         @foreach (var area in Areas ?? [])
                         {

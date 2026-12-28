@@ -187,7 +187,7 @@ else
                 <div class="row">
                     @if (_plan is not null && _plan != _planned?.Plan)
                     {
-                        <a class="button quiet" href="schemas/@_plan.Id">Aanpassen</a>
+                        <a class="button quiet" href="schemas/@_plan.Id?lopen=true">Aanpassen</a>
                     }
                     <a class="button quiet" href="schemas">@(_plans.Count == 0 ? "Schema kiezen of maken" : "Alle schema's")</a>
                 </div>

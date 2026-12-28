@@ -3,9 +3,9 @@ using RunnersApp.Core.Tracks;
 
 namespace RunnersApp.Core.Planning;
 
-/// <summary>Waar een loop in een trainingsplan zit.</summary>
+/// <summary>Waar een loop in een trainingsplan zat. De app maakt die plannen niet meer, maar ingeplande lopen kunnen er nog uit komen.</summary>
 /// <param name="Id">Hetzelfde voor alle lopen die samen zijn ingepland.</param>
-/// <param name="Key">Welk plan (<see cref="TrainingPlan.Key"/>).</param>
+/// <param name="Key">Welk plan het was.</param>
 /// <param name="Week">De week, vanaf 1.</param>
 public sealed record TrainingStep(Guid Id, string Key, int Week);
 
@@ -32,7 +32,7 @@ public sealed record PlannedRun
     /// <summary>Een bewaard intervalschema.</summary>
     public Guid? PlanId { get; init; }
 
-    /// <summary>Een schema dat alleen bij deze loop hoort, zoals in een trainingsplan.</summary>
+    /// <summary>Een schema dat alleen bij deze loop hoort, zoals bij een loop uit een oud trainingsplan.</summary>
     public IntervalPlan? Plan { get; init; }
 
     /// <summary>Hoe ver de loper wil lopen, bij een loop zonder route.</summary>
@@ -41,7 +41,7 @@ public sealed record PlannedRun
     /// <summary>Hoe deze loop bedoeld is.</summary>
     public string? Advice { get; init; }
 
-    /// <summary>Het trainingsplan waar deze loop bij hoort.</summary>
+    /// <summary>Het oude trainingsplan waar deze loop uit komt.</summary>
     public TrainingStep? Training { get; init; }
 
     /// <summary>De activiteit die ervan kwam: dan is deze loop gelopen.</summary>

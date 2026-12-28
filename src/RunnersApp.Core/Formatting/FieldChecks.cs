@@ -63,10 +63,6 @@ public static class FieldChecks
         : Dutch.TryParseNumber(text, out var value) && value * 1000 >= minMeters && value * 1000 <= maxMeters ? null
         : $"Vul kilometers in, van {Dutch.Number(minMeters / 1000)} tot {Dutch.Number(maxMeters / 1000)}.";
 
-    /// <summary>Leest wat een invoerveld voor een tijdstip teruggeeft.</summary>
-    public static bool TryParseTime(string? text, out TimeOnly time) =>
-        TimeOnly.TryParseExact(text, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
-
     /// <summary>De tijd van een loop. Past hij niet bij de afstand, dan staat er een te mooi record in de statistieken.</summary>
     public static string? RunTime(string? text, string? kilometers)
     {

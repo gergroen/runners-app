@@ -54,8 +54,8 @@ async function mapImage(request, url) {
   try {
     return await saved(url.href) ?? await fetch(request);
   } catch {
-    // Een omgeving die met een oudere app bewaard is, heeft de kaart nog in kleur.
-    return await saved(url.href.replace('/grijs/', '/standaard/')) ?? Response.error();
+    // Een omgeving die met een oudere app bewaard is, heeft de kaart nog in grijs.
+    return await saved(url.href.replace('/standaard/', '/grijs/')) ?? Response.error();
   }
 }
 

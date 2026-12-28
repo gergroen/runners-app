@@ -100,7 +100,7 @@ public sealed partial class AppTests
         await FakeMapAsync();
         await OpenAsync("instellingen");
         await _page.GetByLabel("Kaart gebruiken").CheckAsync();
-        await _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Overzicht" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" }).GetByRole(AriaRole.Link, new() { Name = "Overzicht" }).ClickAsync();
         await ClickLinkAsync("Loop plannen");
         await ClickAsync("Plek opzoeken");
         await Expect(_page.GetByText("Vul eerst een straat, plaats of adres in.")).ToBeVisibleAsync();

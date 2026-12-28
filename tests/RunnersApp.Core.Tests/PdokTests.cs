@@ -7,6 +7,19 @@ namespace RunnersApp.Core.Tests;
 public class PdokTests
 {
     [Fact]
+    public void Map_is_in_color_and_the_gray_one_only_differs_in_its_layer()
+    {
+        var tile = MapView.Fit(new Track(TestTracks.Straight(1_000, 300)), 640, 400).Tiles().First();
+        var place = $"EPSG:3857/{tile.Zoom}/{tile.X}/{tile.Y}";
+
+        Assert.Equal($"https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/{place}.png", Pdok.MapUrl(tile, aerial: false));
+        Assert.Equal($"https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/{place}.jpeg", Pdok.MapUrl(tile, aerial: true));
+
+        // De service worker wisselt alleen dit ene woord om een oude bewaarde kaart te vinden.
+        Assert.Equal(Pdok.MapUrl(tile, aerial: false).Replace("/standaard/", "/grijs/", StringComparison.Ordinal), Pdok.GrayMapUrl(tile));
+    }
+
+    [Fact]
     public void Next_page_is_only_followed_at_the_same_source()
     {
         const string source = "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/collections/wegdeel_hartlijn/items?cursor=abc";

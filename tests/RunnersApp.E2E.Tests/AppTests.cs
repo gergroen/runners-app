@@ -257,7 +257,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(first.Locator(".problem:visible")).ToHaveCountAsync(0);
         await first.GetByLabel("Doeltempo").FillAsync("4:30");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await ClickAsync("Bewaren");
+        await SaveAndRunPlanAsync("Kort en fel");
 
         await Expect(_page.GetByText("tempo 0:05 op 4:30 /km, herstel 0:05 · totaal 0:10")).ToBeVisibleAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
@@ -300,7 +300,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await first.GetByLabel("Gemeten in").SelectOptionAsync("meters");
         await first.GetByLabel("Lengte").FillAsync("400");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await ClickAsync("Bewaren");
+        await SaveAndRunPlanAsync();
         await UnfoldAsync("Samen lopen");
         await Expect(_page.GetByText("Samen met een groep kan niet met dit schema")).ToBeVisibleAsync();
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
@@ -357,8 +357,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.Locator(".problem")).ToHaveTextAsync("Vul een getal in van 1 tot en met 99.");
         await Expect(series).ToBeFocusedAsync();
         await series.FillAsync("3");
-        await ClickAsync("Bewaren");
-        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
+        await SaveAndRunPlanAsync();
         await Expect(_page.GetByText("3 × (2 × (tempo 1:00, herstel 1:30), herstel 3:00) · totaal 24:00")).ToBeVisibleAsync();
 
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
@@ -375,7 +374,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await HoldPauseAsync();
         await ClickAsync("Stoppen");
 
-        // Zonder de tweede groep is het weer een gewoon schema.
+        // Zonder de tweede groep is het weer een gewoon schema. Wie vanaf Opnemen komt, gaat daar na het bewaren weer heen.
         await ClickLinkAsync("Aanpassen");
         await Expect(series).ToHaveValueAsync("3");
         await two.GetByRole(AriaRole.Button, new() { Name = "Groep verwijderen" }).ClickAsync();
@@ -396,7 +395,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByLabel("Aantal herhalingen").FillAsync("1");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 1" }).GetByLabel("Lengte").FillAsync("0:20");
         await _page.GetByRole(AriaRole.Group, new() { Name = "Blok 2" }).GetByLabel("Lengte").FillAsync("0:05");
-        await ClickAsync("Bewaren");
+        await SaveAndRunPlanAsync();
         await Expect(_page.GetByLabel("Ook met scherm op slot")).ToHaveCountAsync(0);
         await _page.GetByLabel("Loop ook opnemen").UncheckAsync();
         await _page.GetByLabel("Ook met scherm op slot").CheckAsync();
@@ -535,15 +534,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         Assert.InRange(await PageHeightAsync(), height, int.MaxValue);
         await ClickAsync("Blok 2 verwijderen");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval", new() { Exact = true })).ToHaveCountAsync(1);
-        await ClickLinkAsync("Alle schema's");
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Interval lopen", Exact = true })).ToBeVisibleAsync();
         await ClickLinkAsync("Nieuw schema");
         await _page.GetByLabel("Naam").FillAsync("interval");
         await ClickAsync("Bewaren");
         await Expect(problems).ToHaveTextAsync("Je hebt al een schema met deze naam.");
         await _page.GetByLabel("Naam").FillAsync("");
         await ClickAsync("Bewaren");
-        await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval 2", new() { Exact = true })).ToHaveCountAsync(1);
+        await Expect(_page.GetByRole(AriaRole.Link, new() { Name = "Interval 2 lopen", Exact = true })).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -565,7 +563,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
             questions.Add(dialog.Message);
             _ = questions.Count == 1 ? dialog.DismissAsync() : dialog.AcceptAsync();
         };
-        var tab = _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Routes" });
+        var tab = _page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" }).GetByRole(AriaRole.Link, new() { Name = "Routes" });
         await tab.ClickAsync();
         await Expect(_page.GetByLabel("Warming-up")).ToHaveValueAsync("8:00");
         await tab.ClickAsync();
@@ -646,6 +644,14 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     /// <summary>Pauze moet je ingedrukt houden, zodat een mouw of een regendruppel de loop niet stilzet.</summary>
     private Task HoldPauseAsync() => _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync(new() { Delay = 900 });
 
+    /// <summary>Bewaart een schema en kiest het in de lijst om te lopen.</summary>
+    private async Task SaveAndRunPlanAsync(string name = "Interval")
+    {
+        await ClickAsync("Bewaren");
+        await ClickLinkAsync($"{name} lopen");
+        await Expect(Heading("Loop opnemen")).ToBeVisibleAsync();
+    }
+
     /// <summary>Wat de app naar het klembord stuurde. Het echte is niet in elke browser te lezen.</summary>
     private Task<string> CopiedAsync() => _page.EvaluateAsync<string>("window.copied");
 
@@ -668,7 +674,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     private async Task WaitForAppAsync()
     {
         // Start de app niet, dan staat de oorzaak in de console; wacht dan niet de hele tijd uit.
-        var started = Expect(_page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        var started = Expect(_page.GetByRole(AriaRole.Navigation, new() { Name = "Hoofdmenu" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
         if (await Task.WhenAny(started, _firstProblem.Task) != started)
         {
             Assert.Fail($"De app start niet: {await _firstProblem.Task}");
