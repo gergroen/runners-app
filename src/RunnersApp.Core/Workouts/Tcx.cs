@@ -31,10 +31,11 @@ public static class Tcx
                 isFirst = false;
                 foreach (var element in Elements(track, "Trackpoint"))
                 {
-                    beats.Add(Number(Elements(element, "HeartRateBpm").FirstOrDefault(), "Value") ?? 0);
+                    var beat = Number(Elements(element, "HeartRateBpm").FirstOrDefault(), "Value");
+                    beats.Add(beat ?? 0);
                     if (ReadPoint(element) is { } point)
                     {
-                        points.Add(point with { StartsSegment = startsSegment && points.Count > 0 });
+                        points.Add(point with { StartsSegment = startsSegment && points.Count > 0, HeartRate = HeartRate.Beat(beat) });
                         startsSegment = false;
                     }
                 }

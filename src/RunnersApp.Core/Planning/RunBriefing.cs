@@ -46,13 +46,13 @@ public sealed record RunBriefing
         // Is de route intussen aangepast, dan telt waar hij nu begint.
         var line = track is { Points.Count: > 1 } ? track : null;
         var spot = line?.Points[0] ?? run.Spot;
-        var endsAt = run.StartsAt + PlannedRun.Estimate(plan, line?.DistanceMeters, paces);
+        var endsAt = run.StartsAt + PlannedRun.Estimate(plan, line?.DistanceMeters ?? run.Meters, paces);
         var weather = spot is null ? null : forecast?.During(run.StartsAt, endsAt);
         return new RunBriefing
         {
             Run = run,
             EndsAt = endsAt,
-            HasEstimate = plan is not null || line is not null,
+            HasEstimate = plan is not null || line is not null || run.Meters is not null,
             RouteName = line is null ? null : route?.Name,
             Route = line,
             Plan = plan,

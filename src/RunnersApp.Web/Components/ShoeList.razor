@@ -1,0 +1,29 @@
+@* Hoeveel er op elk paar schoenen gelopen is. *@
+<ul class="list">
+    @foreach (var use in Uses)
+    {
+        <li class="card stack" @key="use.Shoe.Id">
+            <div class="row between">
+                <h3>@use.Shoe.Name</h3>
+                @if (Chosen.HasDelegate)
+                {
+                    <button class="button quiet" type="button" aria-label="@use.Shoe.Name aanpassen" @onclick="() => Chosen.InvokeAsync(use.Shoe)">Aanpassen</button>
+                }
+            </div>
+            <progress value="@use.Part.ToString("0.###", CultureInfo.InvariantCulture)" max="1" aria-label="Slijtage van @use.Shoe.Name"></progress>
+            <p class="small">@Dutch.Number(use.Meters / 1000) van @Dutch.Kilometers(use.Shoe.LimitMeters, 0) · @Dutch.Count(use.Runs, "loop", "loopjes")@Advice(use)</p>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<Shoe.ShoeUse> Uses { get; set; } = [];
+
+    [Parameter] public EventCallback<Shoe> Chosen { get; set; }
+
+    private static string Advice(Shoe.ShoeUse use) =>
+        use.Shoe.IsRetired ? " · niet meer in gebruik"
+        : use.IsWorn ? " · tijd voor een nieuw paar"
+        : use.IsAlmostWorn ? " · bijna aan vervanging toe"
+        : "";
+}

@@ -1,3 +1,5 @@
+using RunnersApp.Core.Activities;
+
 namespace RunnersApp.Core.Tracks;
 
 public enum RecorderState
@@ -11,16 +13,43 @@ public enum RecorderState
 public sealed class RunRecorder
 {
     private const double MaxAccuracyMeters = 30;
-    private const double MinStepMeters = 3;
     private const double MaxSpeedMetersPerSecond = 10;
 
+    // Ruis telt bij elke stap opnieuw mee, dus kleine stapjes maken een loop te lang. Hoe slechter het signaal, hoe groter de stap.
+    private const double MinStepMeters = 5;
+    private const double MaxStepMeters = 15;
+
+    /// <summary>Het laatste stukje voor een pauze telt al mee vanaf deze afstand.</summary>
+    private const double MinLastStepMeters = 3;
+
+    private static readonly TimeSpan PaceWindow = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MinPaceWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>Zo lang zonder nieuw punt zegt het tempo niets meer.</summary>
+    private static readonly TimeSpan PaceExpires = TimeSpan.FromSeconds(15);
+
     private readonly List<TrackPoint> _points = [];
+    private readonly List<TimeSpan> _kilometers = [];
+    private readonly StillDetector _still = new();
     private bool _startSegment;
     private double _distance;
     private TimeSpan _active;
     private DateTimeOffset? _activeSince;
 
+    /// <summary>De laatste bruikbare meting die nog geen hele stap verder was.</summary>
+    private TrackPoint? _pending;
+
+    /// <summary>Vanaf dit punt telt het tempo van nu: daarvoor stond de loper stil.</summary>
+    private int _paceFrom;
+    private DateTimeOffset _lastPointAt;
+
     public RecorderState State { get; private set; }
+
+    /// <summary>Zet de klok stil zolang de loper stilstaat.</summary>
+    public bool AutoPause { get; init; }
+
+    /// <summary>De klok staat vanzelf stil, en gaat vanzelf weer lopen.</summary>
+    public bool IsAutoPaused => State == RecorderState.Running && _activeSince is null;
 
     public double DistanceMeters => _distance;
 
@@ -28,6 +57,9 @@ public sealed class RunRecorder
 
     /// <summary>De punten tot nu toe; groeit mee met de opname.</summary>
     public IReadOnlyList<TrackPoint> Points => _points;
+
+    /// <summary>De looptijd bij elke hele kilometer.</summary>
+    public IReadOnlyList<TimeSpan> Kilometers => _kilometers;
 
     /// <summary>Nauwkeurigheid van de laatste meting in meters, ook als die is afgekeurd.</summary>
     public double? LastAccuracyMeters { get; private set; }
@@ -42,6 +74,7 @@ public sealed class RunRecorder
         _startSegment = _points.Count > 0;
         _activeSince = now;
         State = RecorderState.Running;
+        Forget();
     }
 
     public void Pause(DateTimeOffset now)
@@ -51,41 +84,77 @@ public sealed class RunRecorder
             return;
         }
 
+        if (_pending is { } last && !_still.IsStill && _points.Count > 0 && Geo.Distance(_points[^1], last) >= MinLastStepMeters)
+        {
+            Append(last, now);
+        }
+
         _active = ActiveTime(now);
         _activeSince = null;
         State = RecorderState.Paused;
+        Forget();
     }
 
     public TimeSpan ActiveTime(DateTimeOffset now) =>
         _activeSince is { } since && now > since ? _active + (now - since) : _active;
 
-    /// <returns><c>true</c> als de meting aan het spoor is toegevoegd.</returns>
-    public bool Add(double latitude, double longitude, double accuracyMeters, double? elevation, DateTimeOffset time)
+    /// <summary>Het tempo van de laatste halve minuut, of <c>null</c> als de loper stilstaat of de GPS zwijgt.</summary>
+    public TimeSpan? CurrentPace(DateTimeOffset now)
     {
-        LastAccuracyMeters = accuracyMeters;
-        if (State != RecorderState.Running || accuracyMeters > MaxAccuracyMeters || !Geo.IsValid(latitude, longitude))
+        if (State != RecorderState.Running || _still.IsStill || _points.Count - _paceFrom < 2 || now - _lastPointAt > PaceExpires)
+        {
+            return null;
+        }
+
+        var last = _points[^1].Time!.Value;
+        var meters = 0d;
+        var from = last;
+        for (var i = _points.Count - 1; i > _paceFrom && last - _points[i - 1].Time!.Value <= PaceWindow; i--)
+        {
+            meters += Geo.Distance(_points[i - 1], _points[i]);
+            from = _points[i - 1].Time!.Value;
+        }
+
+        return last - from < MinPaceWindow ? null : Paces.PerKilometer(meters, last - from);
+    }
+
+    /// <param name="fix">De meting.</param>
+    /// <param name="now">Het moment waarop hij binnenkwam. De klok van de GPS kan een andere tijd aanwijzen.</param>
+    /// <returns><c>true</c> als de meting aan het spoor is toegevoegd.</returns>
+    public bool Add(GpsFix fix, DateTimeOffset now)
+    {
+        LastAccuracyMeters = fix.AccuracyMeters;
+        if (State != RecorderState.Running || fix.AccuracyMeters > MaxAccuracyMeters || !Geo.IsValid(fix.Latitude, fix.Longitude))
         {
             return false;
         }
 
+        if (_still.Update(fix))
+        {
+            SwitchClock(now);
+        }
+
         // De hoogte ontbreekt soms bij losse metingen; een gat zou de hele hoogtelijn onbruikbaar maken.
-        var known = elevation ?? (_points.Count > 0 ? _points[^1].Elevation : null);
-        var point = new TrackPoint(latitude, longitude, known, time, _startSegment);
+        var known = fix.Elevation ?? (_points.Count > 0 ? _points[^1].Elevation : null);
+        var point = new TrackPoint(fix.Latitude, fix.Longitude, known, fix.Time, _startSegment);
         if (_points.Count > 0 && !_startSegment)
         {
             var previous = _points[^1];
             var meters = Geo.Distance(previous, point);
-            var seconds = (time - previous.Time!.Value).TotalSeconds;
-            if (seconds <= 0 || meters < MinStepMeters || meters / seconds > MaxSpeedMetersPerSecond)
+            var seconds = (fix.Time - previous.Time!.Value).TotalSeconds;
+            if (_still.IsStill || seconds <= 0 || meters / seconds > MaxSpeedMetersPerSecond)
             {
                 return false;
             }
 
-            _distance += meters;
+            if (meters < Math.Clamp(fix.AccuracyMeters, MinStepMeters, MaxStepMeters))
+            {
+                _pending = point;
+                return false;
+            }
         }
 
-        _points.Add(point);
-        _startSegment = false;
+        Append(point, now);
         return true;
     }
 
@@ -97,10 +166,64 @@ public sealed class RunRecorder
     }
 
     /// <summary>Gaat gepauzeerd verder met een eerder bewaard spoor, bijvoorbeeld na een herstart.</summary>
-    public static RunRecorder Restore(Track track, TimeSpan active)
+    public static RunRecorder Restore(Track track, TimeSpan active, bool autoPause = false)
     {
-        var recorder = new RunRecorder { _distance = track.DistanceMeters, _active = active, State = RecorderState.Paused };
+        var recorder = new RunRecorder { _distance = track.DistanceMeters, _active = active, State = RecorderState.Paused, AutoPause = autoPause };
         recorder._points.AddRange(track.Points);
+        var total = TimeSpan.Zero;
+        foreach (var split in track.Splits().Where(s => s.Number * 1000 <= track.DistanceMeters))
+        {
+            total += split.Duration;
+            recorder._kilometers.Add(total);
+        }
+
         return recorder;
+    }
+
+    private void Append(TrackPoint point, DateTimeOffset now)
+    {
+        if (_points.Count > 0 && !point.StartsSegment)
+        {
+            var meters = Geo.Distance(_points[^1], point);
+            var step = point.Time!.Value - _points[^1].Time!.Value;
+            _distance += meters;
+            while (_distance >= (_kilometers.Count + 1) * 1000)
+            {
+                // De kilometer was al iets eerder vol dan dit punt.
+                var over = (_distance - ((_kilometers.Count + 1) * 1000)) / meters;
+                var at = ActiveTime(now) - (step * over);
+                _kilometers.Add(_kilometers.Count > 0 && at < _kilometers[^1] ? _kilometers[^1] : at);
+            }
+        }
+
+        _points.Add(point);
+        (_startSegment, _pending, _lastPointAt) = (false, null, now);
+    }
+
+    /// <summary>De loper is gestopt of vertrokken; dat blijkt altijd pas een paar tellen later.</summary>
+    private void SwitchClock(DateTimeOffset now)
+    {
+        _pending = null;
+        if (!_still.IsStill)
+        {
+            _paceFrom = _points.Count;
+            if (_activeSince is null)
+            {
+                _activeSince = now - _still.Delay;
+            }
+        }
+        else if (AutoPause && _activeSince is { } since)
+        {
+            var stopped = now - _still.Delay;
+            _active += stopped > since ? stopped - since : TimeSpan.Zero;
+            _activeSince = null;
+        }
+    }
+
+    /// <summary>Wat er voor een pauze gemeten is, zegt niets over erna.</summary>
+    private void Forget()
+    {
+        _still.Clear();
+        (_pending, _paceFrom) = (null, _points.Count);
     }
 }

@@ -1,0 +1,168 @@
+@* Tempo, hoogte en hartslag onder elkaar over dezelfde afstand. Aanwijzen of tikken toont ze alle drie op die plek. *@
+@if (_charts.Count > 0)
+{
+    <Fold Title="Verloop" Summary="@Names" StartsOpen>
+        <p class="small readout" role="status">@(_active is { } at ? $"Bij {Dutch.Kilometers(_samples[at].MiddleMeters, 1)}" : "Tik op een grafiek om de waarden op die plek te zien.")</p>
+        @foreach (var chart in _charts)
+        {
+            <figure @key="chart.Title">
+                <figcaption class="row between small"><span>@chart.Title</span><strong>@(_active is { } index ? chart.Show(chart.Values[index]) : chart.Total)</strong></figcaption>
+                <svg class="chart trace" viewBox="0 0 @Width @Height" role="img" aria-label="@chart.Title over de afstand, @chart.Total" @onmouseleave="() => _active = null">
+                    @foreach (var tick in chart.Ticks)
+                    {
+                        <g>
+                            <line class="grid" x1="@Left" x2="@Width" y1="@N(chart.Y(tick))" y2="@N(chart.Y(tick))" />
+                            <text x="@(Left - 5)" y="@N(chart.Y(tick) + 3.5)" text-anchor="end">@chart.Label(tick)</text>
+                        </g>
+                    }
+                    <path class="profile" d="@chart.Line" />
+                    @if (_active is { } active)
+                    {
+                        <line class="axis" x1="@N(X(active))" x2="@N(X(active))" y1="@Top" y2="@Bottom" />
+                        @if (chart.Values[active] is { } value)
+                        {
+                            <circle class="dot" cx="@N(X(active))" cy="@N(chart.Y(value))" r="4" />
+                        }
+                    }
+                    @if (chart == _charts[^1])
+                    {
+                        <g>
+                            <text x="@Left" y="@(Height - 2)">0 km</text>
+                            <text x="@Width" y="@(Height - 2)" text-anchor="end">@Dutch.Kilometers(Track.DistanceMeters, 1)</text>
+                        </g>
+                    }
+                    @for (var i = 0; i < _samples.Count; i++)
+                    {
+                        var slot = i;
+                        <rect class="slot" x="@N(X(i) - (SlotWidth / 2))" y="0" width="@N(SlotWidth)" height="@Height" @onmouseenter="() => _active = slot" @onclick="() => _active = slot" />
+                    }
+                </svg>
+            </figure>
+        }
+        <details>
+            <summary class="muted small">Toon als tabel</summary>
+            <table>
+                <thead><tr><th scope="col">Tot</th>@foreach (var chart in _charts)
+                    {<th scope="col">@chart.Title</th>}</tr></thead>
+                <tbody>
+                    @foreach (var sample in Track.Profile(Rows))
+                    {
+                        <tr><td>@Dutch.Kilometers(sample.ToMeters, 1)</td>@foreach (var chart in _charts)
+                            {<td>@chart.Show(chart.Read(sample))</td>}</tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    </Fold>
+}
+
+@code {
+    private const int Width = 360;
+    private const int Height = 104;
+    private const int Left = 34;
+    private const int Top = 6;
+    private const int Bottom = 88;
+    private const int MaxSlots = 80;
+    private const int Rows = 12;
+
+    /// <summary>Kortere stukjes zeggen meer over de GPS dan over de loper.</summary>
+    private const double MinSlotMeters = 50;
+
+    [Parameter, EditorRequired] public required Track Track { get; set; }
+
+    [Parameter] public HeartRate? HeartRate { get; set; }
+
+    private Track? _shown;
+    private IReadOnlyList<RunSample> _samples = [];
+    private List<Chart> _charts = [];
+    private int? _active;
+
+    private string Names => string.Join(" en ", new[]
+    {
+        string.Join(", ", _charts.SkipLast(1).Select(c => c.Title.ToLowerInvariant())),
+        _charts[^1].Title.ToLowerInvariant(),
+    }.Where(n => n.Length > 0));
+
+    private double SlotWidth => (double)(Width - Left) / Math.Max(1, _samples.Count - 1);
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_shown, Track))
+        {
+            return;
+        }
+
+        (_shown, _active) = (Track, null);
+        _samples = Track.Profile(Math.Clamp((int)(Track.DistanceMeters / MinSlotMeters), 1, MaxSlots));
+        _charts = _samples.Count < 5 ? [] : [.. new[] { PaceChart(), HeightChart(), HeartChart() }.OfType<Chart>()];
+    }
+
+    // Sneller staat hoger, dus de as loopt omgekeerd. Een stop of een GPS-fout mag de rest niet platdrukken.
+    private Chart? PaceChart()
+    {
+        double[] paces = [.. _samples.Select(s => s.Pace?.TotalSeconds).OfType<double>().Order()];
+        if (paces.Length < 5)
+        {
+            return null;
+        }
+
+        var (fast, slow) = (paces[paces.Length / 50], paces[paces.Length * 19 / 20]);
+        return Build("Tempo", s => s.Pace?.TotalSeconds, slow, fast, [15, 30, 60, 120, 300], minRange: 60,
+            v => Dutch.Duration(TimeSpan.FromSeconds(v)), v => Dutch.Pace(TimeSpan.FromSeconds(v)),
+            Dutch.Pace(Paces.PerKilometer(Track.DistanceMeters, Track.MovingTime)));
+    }
+
+    private Chart? HeightChart() => !Track.HasElevation ? null
+        : Build("Hoogte", s => s.Elevation, _samples.Min(s => s.Elevation) ?? 0, _samples.Max(s => s.Elevation) ?? 0, [10, 20, 50, 100, 200, 500, 1000], minRange: 20,
+            v => Dutch.Number(v), Dutch.Meters, $"{Dutch.Meters(Track.ElevationGainMeters)} klimmen");
+
+    private Chart? HeartChart() => !Track.HasHeartRate ? null
+        : Build("Hartslag", s => s.HeartRate, _samples.Min(s => s.HeartRate) ?? 0, _samples.Max(s => s.HeartRate) ?? 0, [10, 20, 50], minRange: 20,
+            v => Dutch.Number(v), v => $"{Dutch.Number(v)} per minuut", HeartRate is { } rate ? $"gemiddeld {rate.Average}" : "");
+
+    /// <param name="title">Naam van de grafiek.</param>
+    /// <param name="read">Haalt de waarde uit een stukje.</param>
+    /// <param name="low">De waarde die onderaan hoort.</param>
+    /// <param name="high">De waarde die bovenaan hoort; kleiner dan <paramref name="low"/> als minder beter is.</param>
+    /// <param name="steps">Ronde stappen voor de as.</param>
+    /// <param name="minRange">Met minder verschil lijkt een vlakke lijn een bergetappe.</param>
+    /// <param name="label">Waarde op de as.</param>
+    /// <param name="show">Waarde met eenheid.</param>
+    /// <param name="total">Wat er staat als er niets is aangewezen.</param>
+    private Chart Build(string title, Func<RunSample, double?> read, double low, double high, double[] steps, double minRange, Func<double, string> label, Func<double, string> show, string total)
+    {
+        var (min, max) = (Math.Min(low, high), Math.Max(low, high));
+        if (max - min < minRange)
+        {
+            var middle = (min + max) / 2;
+            (min, max) = (Math.Max(0, middle - (minRange / 2)), middle + (minRange / 2));
+        }
+
+        var step = steps.FirstOrDefault(s => (max - min) / s <= 3, steps[^1]);
+        var (first, last) = (Math.Floor(min / step) * step, Math.Ceiling(max / step) * step);
+        double Y(double value)
+        {
+            var part = (Math.Clamp(value, first, last) - first) / (last - first);
+            return high < low ? Top + (part * (Bottom - Top)) : Bottom - (part * (Bottom - Top));
+        }
+
+        double?[] values = [.. _samples.Select(read)];
+        var line = string.Concat(values.Select((v, i) => v is { } value ? $"{(i == 0 || values[i - 1] is null ? 'M' : 'L')}{N(X(i))} {N(Y(value))}" : ""));
+        return new Chart(title, read, values, [.. Enumerable.Range(0, (int)Math.Round((last - first) / step) + 1).Select(i => first + (i * step))], Y, line, label, v => v is { } value ? show(value) : "–", total);
+    }
+
+    private double X(int slot) => Left + (slot * SlotWidth);
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private sealed record Chart(
+        string Title,
+        Func<RunSample, double?> Read,
+        double?[] Values,
+        double[] Ticks,
+        Func<double, double> Y,
+        string Line,
+        Func<double, string> Label,
+        Func<double?, string> Show,
+        string Total);
+}

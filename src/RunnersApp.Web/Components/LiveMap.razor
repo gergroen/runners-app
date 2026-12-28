@@ -9,70 +9,77 @@
         <svg @ref="_svg" class="map @(Tapped.HasDelegate ? "drawing" : null) @(Blocks is null ? null : "blocks")" tabindex="0" role="application" aria-label="@Label">
             @if (_window is { } window)
             {
+                var drawn = Drawn(window);
+                var (shiftX, shiftY) = window.ShiftFrom(drawn);
                 <g class="moving" data-zoom="@N(window.Zoom)">
-                    @if (_tiles)
-                    {
-                        var (size, tiles) = window.Tiles(TileMargin, _sharpTiles || _aerial ? (int)MapWindow.MaxZoom : OfflineArea.MaxZoom);
-                        foreach (var tile in tiles.Where(t => Pdok.Covers(t) && !_missing.Contains(Pdok.MapUrl(t, _aerial))))
+                    <g transform="translate(@N(shiftX) @N(shiftY))">
+                        @if (_tiles && _aerial)
                         {
-                            // Iets te groot, anders zie je bij half zoomen naden tussen de tegels.
-                            <image @key="(tile.Zoom, tile.X, tile.Y, _aerial)" href="@Pdok.MapUrl(tile, _aerial)" x="@N(tile.Left)" y="@N(tile.Top)" width="@N(size + 0.5)" height="@N(size + 0.5)" @onerror="() => OnTileMissing(tile)" />
+                            @Tiles(window, drawn)
                         }
-                    }
-                    @foreach (var area in Areas ?? [])
-                    {
-                        var (left, bottom) = window.Project(area.SouthWest);
-                        var (right, top) = window.Project(area.NorthEast);
-                        <rect @key="area.Id" class="area" x="@N(left)" y="@N(top)" width="@N(right - left)" height="@N(bottom - top)" />
-                    }
-                    @if (Route is { Points.Count: > 1 } route)
-                    {
-                        var path = PathFor(ref _routePath, route.Points);
-                        <path class="casing" d="@path" />
-                        <path class="@(Blocks is null ? "line" : "rest")" d="@path" />
+                        else if (_tiles)
+                        {
+                            <MapGround>@Tiles(window, drawn)</MapGround>
+                        }
+                        @foreach (var area in Areas ?? [])
+                        {
+                            var (left, bottom) = drawn.Project(area.SouthWest);
+                            var (right, top) = drawn.Project(area.NorthEast);
+                            <rect @key="area.Id" class="area" x="@N(left)" y="@N(top)" width="@N(right - left)" height="@N(bottom - top)" />
+                        }
+                        @if (Route is { Points.Count: > 1 } route)
+                        {
+                            var path = RoutePath(route, drawn);
+                            <path class="casing" d="@path" />
+                            <path class="@(Blocks is null ? "line" : "rest")" d="@path" />
 
-                        // Achterstevoren: komt de route twee keer langs dezelfde plek, dan ligt het eerstvolgende blok boven.
-                        foreach (var (block, line) in BlockPaths(route).Reverse())
-                        {
-                            <g @key="block" class="block">
-                                <path class="casing" d="@line" />
-                                <path class="block @IntervalLegend.Css(block.Step.Block.Kind)" d="@line" />
-                            </g>
+                            // Achterstevoren: komt de route twee keer langs dezelfde plek, dan ligt het eerstvolgende blok boven.
+                            foreach (var (block, line) in BlockPaths(route, drawn).Reverse())
+                            {
+                                <g @key="block" class="block">
+                                    <path class="casing" d="@line" />
+                                    <path class="block @IntervalLegend.Css(block.Step.Block.Kind)" d="@line" />
+                                </g>
+                            }
+                            @if (Stops is null)
+                            {
+                                var (x, y) = drawn.Project(route.Points[0]);
+                                <circle class="start" cx="@N(x)" cy="@N(y)" r="5" />
+                            }
                         }
-                        @if (Stops is null)
+                        @if (Trail is { Count: > 1 } trail)
                         {
-                            var (x, y) = window.Project(route.Points[0]);
-                            <circle class="start" cx="@N(x)" cy="@N(y)" r="5" />
+                            var pieces = TrailPaths(trail, drawn);
+                            for (var i = 0; i < pieces.Count; i++)
+                            {
+                                <path @key="(nameof(Trail), i)" class="trail" d="@pieces[i]" />
+                            }
                         }
-                    }
-                    @if (Trail is { Count: > 1 })
-                    {
-                        <path class="trail" d="@PathFor(ref _trailPath, Trail)" />
-                    }
-                    @foreach (var (kilometer, x, y) in KilometerMarks(window))
-                    {
-                        <g @key="(nameof(KilometerMarks), kilometer)" class="mark" transform="translate(@N(x) @N(y))"><circle r="11" /><text y="4" text-anchor="middle">@kilometer</text></g>
-                    }
-                    @if (Stops is not null)
-                    {
-                        for (var i = 0; i < Stops.Count; i++)
+                        @foreach (var (kilometer, x, y) in KilometerMarks(drawn))
                         {
-                            var (x, y) = window.Project(Stops[i].Position);
-                            <g @key="(nameof(Stops), i)" class="stop @(i == Selected ? "selected" : null) @(i == 0 ? "first" : null)" data-stop="@i" transform="translate(@N(x) @N(y))" tabindex="0" role="button" aria-label="@(i == 0 ? "Startpunt" : $"Punt {i + 1}")" aria-pressed="@(i == Selected ? "true" : "false")">
-                                <g><circle class="hit" r="20" /><circle class="dot" r="8" /></g>
-                            </g>
+                            <g @key="(nameof(KilometerMarks), kilometer)" class="mark" transform="translate(@N(x) @N(y))"><circle r="11" /><text y="4" text-anchor="middle">@kilometer</text></g>
                         }
-                    }
-                    @if (Marker is { } marker)
-                    {
-                        var (x, y) = window.Project(marker);
-                        <circle class="marker" cx="@N(x)" cy="@N(y)" r="7" />
-                    }
-                    @if ((Position ?? _located) is { } me)
-                    {
-                        var (x, y) = window.Project(me);
-                        <g class="me" transform="translate(@N(x) @N(y))"><circle r="16" /><circle class="dot" r="7" /></g>
-                    }
+                        @if (Stops is not null)
+                        {
+                            for (var i = 0; i < Stops.Count; i++)
+                            {
+                                var (x, y) = drawn.Project(Stops[i].Position);
+                                <g @key="(nameof(Stops), i)" class="stop @(i == Selected ? "selected" : null) @(i == 0 ? "first" : null)" data-stop="@i" transform="translate(@N(x) @N(y))" tabindex="0" role="button" aria-label="@(i == 0 ? "Startpunt" : $"Punt {i + 1}")" aria-pressed="@(i == Selected ? "true" : "false")">
+                                    <g><circle class="hit" r="20" /><circle class="dot" r="8" /></g>
+                                </g>
+                            }
+                        }
+                        @if (Marker is { } marker)
+                        {
+                            var (x, y) = drawn.Project(marker);
+                            <circle class="marker" cx="@N(x)" cy="@N(y)" r="7" />
+                        }
+                        @if ((Position ?? _located) is { } me)
+                        {
+                            var (x, y) = drawn.Project(me);
+                            <g class="me" transform="translate(@N(x) @N(y))"><circle r="16" /><circle class="dot" r="7" /></g>
+                        }
+                    </g>
                 </g>
                 @if (Tapped.HasDelegate)
                 {
@@ -129,6 +136,15 @@
     /// <summary>Zoveel kaart staat er buiten beeld klaar voor als je schuift.</summary>
     private const double TileMargin = 200;
     private const double FollowZoom = 16;
+
+    /// <summary>
+    /// Het gelopen spoor staat er in stukken van zoveel punten. Bij een nieuw punt verandert zo alleen het laatste
+    /// stuk, en niet een lijn van uren.
+    /// </summary>
+    private const int TrailPiece = 100;
+
+    /// <summary>Verder dan dit van de tekening af worden de getallen onnodig groot.</summary>
+    private const double MaxShift = 20_000;
 
     /// <summary>Zoveel ruimte onderaan houdt de route vrij van het weer.</summary>
     private const double WeatherRoom = 24;
@@ -198,9 +214,18 @@
     private readonly HashSet<string> _missing = [];
     private bool _settle;
     private string? _problem;
-    private CachedPath? _routePath;
-    private CachedPath? _trailPath;
-    private CachedBlocks? _blockPaths;
+
+    /// <summary>
+    /// Het beeld waarvoor alles op de kaart getekend is. Loopt de kaart met de loper mee, dan schuift de tekening op
+    /// en hoeft er bijna niets opnieuw; pas na zoomen klopt hij niet meer.
+    /// </summary>
+    private MapWindow? _drawn;
+    private (Track Route, string Path)? _routePath;
+    private IReadOnlyList<TrackPoint>? _trail;
+    private readonly List<string> _trailPaths = [];
+    private int _trailCount;
+    private IReadOnlyList<IntervalStretch>? _blocks;
+    private IReadOnlyList<(IntervalStretch Block, string Path)> _blockPaths = [];
 
     /// <summary>Het midden van het beeld, of <c>null</c> als er meer dan een streek op staat.</summary>
     public TrackPoint? Center => _window is { Zoom: >= 10 } window ? window.Unproject(window.Width / 2, window.Height / 2) : null;
@@ -364,29 +389,80 @@
         }
     }
 
-    private string PathFor(ref CachedPath? cache, IReadOnlyList<TrackPoint> points)
+    private RenderFragment Tiles(MapWindow window, MapWindow drawn) =>
+        @<text>
+            @{
+                var (size, tiles) = window.Tiles(TileMargin, _sharpTiles || _aerial ? (int)MapWindow.MaxZoom : OfflineArea.MaxZoom, drawn);
+            }
+            @foreach (var tile in tiles.Where(t => Pdok.Covers(t) && !_missing.Contains(Pdok.MapUrl(t, _aerial))))
+            {
+                // Iets te groot, anders zie je bij half zoomen naden tussen de tegels.
+                <image @key="(tile.Zoom, tile.X, tile.Y)" href="@Pdok.MapUrl(tile, _aerial)" x="@N(tile.Left)" y="@N(tile.Top)" width="@N(size + 0.5)" height="@N(size + 0.5)" @onerror="() => OnTileMissing(tile)" />
+            }
+        </text>;
+
+    private MapWindow Drawn(MapWindow window)
     {
-        if (cache is null || cache.Points != points || cache.Count != points.Count || cache.Window != _window)
+        if (_drawn is not null && _drawn.Zoom == window.Zoom && window.ShiftFrom(_drawn) is var (x, y) && Math.Abs(x) < MaxShift && Math.Abs(y) < MaxShift)
         {
-            cache = new CachedPath(points, points.Count, _window!, _window!.Path(points));
+            return _drawn;
         }
 
-        return cache.Path;
+        (_routePath, _trail, _blocks) = (null, null, null);
+        return _drawn = window;
     }
 
-    private IReadOnlyList<(IntervalStretch Block, string Path)> BlockPaths(Track route)
+    private string RoutePath(Track route, MapWindow drawn)
     {
-        if (_blockPaths is null || _blockPaths.Blocks != Blocks || _blockPaths.Window != _window)
+        if (_routePath is not { } known || !ReferenceEquals(known.Route, route))
         {
-            _blockPaths = new CachedBlocks(Blocks, _window!, [.. (Blocks ?? []).Select(b => (b, _window!.Path(route.Between(b.From, b.To))))]);
+            _routePath = known = (route, drawn.Path(route.Points));
         }
 
-        return _blockPaths.Paths;
+        return known.Path;
+    }
+
+    private List<string> TrailPaths(IReadOnlyList<TrackPoint> trail, MapWindow drawn)
+    {
+        if (!ReferenceEquals(_trail, trail) || _trailCount > trail.Count)
+        {
+            (_trail, _trailCount) = (trail, 0);
+            _trailPaths.Clear();
+        }
+
+        if (_trailCount == trail.Count)
+        {
+            return _trailPaths;
+        }
+
+        // Het laatste stuk was nog niet vol. Elk stuk begint op het punt waar het vorige eindigt.
+        for (var piece = Math.Max(0, _trailPaths.Count - 1); piece * TrailPiece < trail.Count - 1; piece++)
+        {
+            var path = drawn.Path(trail, piece * TrailPiece, Math.Min((piece + 1) * TrailPiece, trail.Count - 1));
+            if (piece < _trailPaths.Count)
+            {
+                _trailPaths[piece] = path;
+            }
+            else
+            {
+                _trailPaths.Add(path);
+            }
+        }
+
+        _trailCount = trail.Count;
+        return _trailPaths;
+    }
+
+    private IReadOnlyList<(IntervalStretch Block, string Path)> BlockPaths(Track route, MapWindow drawn)
+    {
+        if (!ReferenceEquals(_blocks, Blocks))
+        {
+            _blocks = Blocks;
+            _blockPaths = [.. (Blocks ?? []).Select(b => (b, drawn.Path(route.Between(b.From, b.To))))];
+        }
+
+        return _blocks is null ? [] : _blockPaths;
     }
 
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-
-    private sealed record CachedPath(IReadOnlyList<TrackPoint> Points, int Count, MapWindow Window, string Path);
-
-    private sealed record CachedBlocks(IReadOnlyList<IntervalStretch>? Blocks, MapWindow Window, IReadOnlyList<(IntervalStretch Block, string Path)> Paths);
 }

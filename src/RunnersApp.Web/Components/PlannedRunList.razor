@@ -6,7 +6,14 @@
                 <strong>@run.Name</strong>
                 <strong>@Dutch.Time(run.StartsAt)</strong>
                 <span class="muted small">@Dutch.Date(Day(run), Today)</span>
-                <span class="muted small">@Dutch.DaysAway(Day(run), Today)</span>
+                @if (run.IsDone)
+                {
+                    <span class="done small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-11" /></svg>gelopen</span>
+                }
+                else
+                {
+                    <span class="muted small">@Dutch.DaysAway(Day(run), Today)</span>
+                }
             </a>
         </li>
     }

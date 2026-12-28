@@ -47,7 +47,7 @@
                     @foreach (var record in _records)
                     {
                         <li>
-                            <span><a href="activiteiten/@record.Activity.Id">@record.Distance.Name</a><br /><span class="muted small">@Dutch.Date(record.Activity.Date)</span></span>
+                            <a href="activiteiten/@record.Activity.Id">@record.Distance.Name<br /><span class="muted small">@Dutch.Date(record.Activity.Date)</span></a>
                             <span><strong>@Dutch.Duration(record.Duration)</strong><br /><span class="muted small">@Dutch.Pace(record.Pace)</span></span>
                             <button class="button quiet" type="button" aria-label="Deel record @record.Distance.Name" @onclick="() => _shared = record">Deel</button>
                         </li>
@@ -55,6 +55,32 @@
                 </ul>
             }
         </section>
+        @if (_predictions.Count > 0)
+        {
+            <Fold Title="Geschatte tijden" Summary="@($"{_predictions[^1].Distance.Name} in {Dutch.Duration(_predictions[^1].Time)}")">
+                <table>
+                    <thead><tr><th scope="col">Afstand</th><th scope="col">Tijd</th><th scope="col">Tempo</th></tr></thead>
+                    <tbody>
+                        @foreach (var prediction in _predictions)
+                        {
+                            <tr><td>@prediction.Distance.Name</td><td>@Dutch.Duration(prediction.Time)</td><td>@Dutch.Pace(Paces.PerKilometer(prediction.Distance.Meters, prediction.Time))</td></tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="muted small">Berekend uit je snelste tijden van de laatste @RacePrediction.Months maanden. Voor een langere afstand klopt dit alleen als je daar ook voor traint.</p>
+            </Fold>
+        }
+        <Fold Title="Schoenen" Summary="@(_shoes.Count == 0 ? "kilometers per paar" : Dutch.Count(_shoes.Count, "paar", "paren"))">
+            @if (_shoes.Count == 0)
+            {
+                <p>Houd bij hoeveel je op elk paar loopt, dan zie je wanneer je aan nieuwe toe bent.</p>
+            }
+            else
+            {
+                <ShoeList Uses="_shoes" />
+            }
+            <div class="row"><a class="button quiet" href="schoenen">@(_shoes.Count == 0 ? "Schoenen toevoegen" : "Schoenen beheren")</a></div>
+        </Fold>
         @if (_shared is not null)
         {
             <SharePanel @key="_shared" Card="ShareCard.ForRecord(_shared)" TakeFocus />
@@ -75,12 +101,16 @@
     private PeriodTotal? _current;
     private IReadOnlyList<BarChart.Bar> _bars = [];
     private IReadOnlyList<PersonalRecord> _records = [];
+    private IReadOnlyList<RacePrediction> _predictions = [];
+    private IReadOnlyList<Shoe.ShoeUse> _shoes = [];
     private PersonalRecord? _shared;
 
     protected override async Task OnInitializedAsync()
     {
         var activities = await Data.GetActivitiesAsync();
         _records = Statistics.Records(activities);
+        _predictions = RacePrediction.For(activities, Data.Today);
+        _shoes = [.. (await Data.GetShoesAsync()).Where(s => !s.IsRetired).Select(s => s.Use(activities))];
         _activities = activities;
         Show(_kind);
     }

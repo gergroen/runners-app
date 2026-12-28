@@ -94,7 +94,19 @@
                     </div>
                 </fieldset>
             }
-            else
+            else if (_plan.Stops.Count == 1 || _isLoop)
+            {
+                <CheckedForm Class="card stack" Submitted="SuggestAsync">
+                    <TextField Label="Rondje maken van (km)" @bind-Value="_loopLength" Check="t => FieldChecks.Kilometers(t, LoopRoute.MinMeters, LoopRoute.MaxMeters)" Keyboard="decimal" Inline />
+                    @if (_loopError is not null)
+                    {
+                        <p class="message error" role="alert">@_loopError</p>
+                    }
+                    <div class="row"><button class="button @(_isLoop ? "quiet" : null)" type="submit" disabled="@_isSearching">@(_isSearching ? "Zoeken…" : _isLoop ? "Ander rondje" : "Maak een rondje")</button></div>
+                    <p class="muted small">@(_isLoop ? "Bevalt het? Bewaar het hieronder, of sleep een punt naar een andere plek." : "De app zoekt een rondje over paden vanaf je startpunt. Zelf tekenen kan ook: tik waar je langs wilt.")</p>
+                </CheckedForm>
+            }
+            @if (_selected is null)
             {
                 <div class="segments" role="group" aria-label="Lijn naar het volgende punt">
                     <button type="button" aria-pressed="@Pressed(_leg == LegKind.Paths)" @onclick="() => _leg = LegKind.Paths">Paden volgen</button>
@@ -182,6 +194,13 @@
     private bool _loaded;
     private bool _isSaved;
     private HashSet<string> _otherNames = [];
+
+    /// <summary>Hoe lang het rondje moet zijn dat de app bedenkt.</summary>
+    private string? _loopLength = "5";
+    private string? _loopError;
+    private int _loopVariant;
+    private bool _isLoop;
+    private bool _isSearching;
 
     private string Title => Id is null ? "Route tekenen" : "Route aanpassen";
 
@@ -303,11 +322,57 @@
 
     private Task EditAsync(Func<RoutePlan, RoutePlan> edit)
     {
+        (_isLoop, _loopError) = (false, null);
         _undo.Push(_plan);
         return ShowAsync(edit(_plan));
     }
 
-    private Task UndoAsync() => _undo.TryPop(out var previous) ? ShowAsync(previous) : Task.CompletedTask;
+    private Task UndoAsync()
+    {
+        (_isLoop, _loopError) = (false, null);
+        return _undo.TryPop(out var previous) ? ShowAsync(previous) : Task.CompletedTask;
+    }
+
+    /// <summary>Bedenkt een rondje vanaf het startpunt, en bij nog een keer een ander.</summary>
+    private async Task SuggestAsync()
+    {
+        if (_isSearching || !Dutch.TryParseNumber(_loopLength, out var kilometers))
+        {
+            return;
+        }
+
+        (_isSearching, _loopError) = (true, null);
+        var before = _plan;
+        try
+        {
+            // Eerst laat de knop zien dat er gezocht wordt: het rekenen zelf houdt het scherm even bezet.
+            await Task.Delay(30);
+            var loop = await LoopRoute.SuggestAsync(_planner, before.Stops[0].Position, kilometers * 1000, _loopVariant++);
+            if (!ReferenceEquals(before, _plan))
+            {
+                // De loper tekende intussen verder.
+                return;
+            }
+
+            if (loop is null)
+            {
+                _loopError = "Hier lukt geen rondje van deze lengte. Probeer een andere lengte of een ander startpunt.";
+                return;
+            }
+
+            await EditAsync(_ => loop);
+            _isLoop = true;
+            _map?.Show(_plan.Track.Points);
+        }
+        catch (MapServiceException e)
+        {
+            _loopError = e.Message;
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
 
     private async Task ShowAsync(RoutePlan plan)
     {

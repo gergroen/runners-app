@@ -67,6 +67,60 @@ public class StatisticsTests
     }
 
     [Fact]
+    public void Week_is_compared_with_the_same_days_of_last_week()
+    {
+        Activity[] runs = [Run(new(2026, 12, 22), 6, 36), Run(new(2026, 12, 15), 5, 30), Run(new(2026, 12, 19), 10, 60)];
+
+        // 25 december is een vrijdag; de loop van zaterdag telt vorige week nog niet mee.
+        var week = WeekOverview.For(runs, Today, 20_000);
+
+        Assert.Equal((6_000, 15_000, 5_000), (week.Current.DistanceMeters, week.Previous.DistanceMeters, week.PreviousSoFar.DistanceMeters));
+        Assert.Equal((0.3, 14_000), (week.Progress, week.LeftMeters));
+
+        var done = WeekOverview.For(runs, Today, 5_000);
+        Assert.Equal((1, 0), (done.Progress, done.LeftMeters));
+        Assert.Null(WeekOverview.For(runs, Today, null).Progress);
+    }
+
+    [Fact]
+    public void Prediction_uses_the_best_recent_time()
+    {
+        Activity[] runs = [Run(new(2026, 11, 1), 5, 25), Run(new(2026, 10, 1), 10, 60), Run(new(2026, 3, 1), 10, 45)];
+
+        var predictions = RacePrediction.For(runs, Today);
+
+        // De 45 minuten van maart is te lang geleden; de 5 km is beter dan de 10 km van oktober.
+        // Voor een marathon zegt 5 km te weinig, 10 km nog net genoeg.
+        Assert.Equal(["5k", "10k", "hm", "m"], predictions.Select(p => p.Distance.Key));
+        Assert.Equal(["5k", "5k", "5k", "10k"], predictions.Select(p => p.From.Key));
+        Assert.Equal(25, predictions[0].Time.TotalMinutes, 0.01);
+        Assert.Equal(52.12, predictions[1].Time.TotalMinutes, 0.01);
+        Assert.Equal(115.02, predictions[2].Time.TotalMinutes, 0.1);
+        Assert.Empty(RacePrediction.For([], Today));
+    }
+
+    [Fact]
+    public void Shoes_count_their_own_runs()
+    {
+        var shoe = new Shoe { Id = Guid.CreateVersion7(), Name = "Blauw", StartMeters = 620_000 };
+        var other = new Shoe { Id = Guid.CreateVersion7(), Name = "Rood" };
+        Activity[] runs = [Run(new(2026, 12, 1), 12, 70) with { ShoeId = shoe.Id }, Run(new(2026, 12, 8), 5, 30) with { ShoeId = other.Id }, Run(new(2026, 12, 9), 5, 30)];
+
+        var use = shoe.Use(runs);
+
+        Assert.Equal((632_000, 1, true, false), (use.Meters, use.Runs, use.IsAlmostWorn, use.IsWorn));
+        Assert.True((shoe with { LimitMeters = 600_000 }).Use(runs).IsWorn);
+        Assert.False(other.Use(runs).IsAlmostWorn);
+
+        // Bij de laatste loop zijn geen schoenen ingevuld; die daarvoor geldt dan. Bij een enkel paar is de keuze duidelijk.
+        Assert.Equal(other.Id, Shoe.Latest(runs, [shoe, other]));
+        Assert.Equal(shoe.Id, Shoe.Latest(runs, [shoe, other with { IsRetired = true }]));
+        Assert.Equal(shoe.Id, Shoe.Latest([], [shoe]));
+        Assert.Null(Shoe.Latest([], [shoe, other]));
+        Assert.Null(Shoe.Latest(runs, [shoe with { IsRetired = true }]));
+    }
+
+    [Fact]
     public void Imported_run_gets_the_local_date()
     {
         var zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(1), "test", "test");

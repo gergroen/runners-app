@@ -141,18 +141,19 @@ public sealed partial class AppTests
         await TapAsync(4, 5);
         await ExpectDrawnAsync(Streets(rows: 0, columns: 2));
 
-        // Twee vingers uit elkaar: van 100 naar 160 beeldpunten.
+        // Twee vingers uit elkaar: van 100 naar 160 beeldpunten. Alleen Chromium kan dat nadoen.
         var box = await ScrollToMapAsync();
-        var (middleX, middleY) = (box.X + 180, box.Y + 250);
-        await using (var touch = await _context.NewCDPSessionAsync(_page))
+        if (site.IsChromium)
         {
+            var (middleX, middleY) = (box.X + 180, box.Y + 250);
+            await using var touch = await _context.NewCDPSessionAsync(_page);
             await FingersAsync(touch, "touchStart", middleX, middleY, 50);
             await FingersAsync(touch, "touchMove", middleX, middleY, 65);
             await FingersAsync(touch, "touchMove", middleX, middleY, 80);
             await touch.SendAsync("Input.dispatchTouchEvent", new() { ["type"] = "touchEnd", ["touchPoints"] = Array.Empty<object>() });
+            _window = _window.ZoomTo(_window.Zoom + Math.Log2(1.6), 180, 250);
         }
 
-        _window = _window.ZoomTo(_window.Zoom + Math.Log2(1.6), 180, 250);
         await TapAsync(5, 5);
         await ExpectDrawnAsync(Streets(rows: 1, columns: 2));
         await Expect(Stops).ToHaveCountAsync(3);
@@ -210,7 +211,7 @@ public sealed partial class AppTests
         await UnfoldAsync("Delen");
         await ClickAsync("Link kopiëren");
         await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
-        var link = Regex.Match(await _page.EvaluateAsync<string>("navigator.clipboard.readText()"), @"http\S+").Value;
+        var link = Regex.Match(await CopiedAsync(), @"http\S+").Value;
         await using var other = await site.Browser.NewContextAsync();
         var page = await other.NewPageAsync();
         await page.GotoAsync(link);
@@ -246,13 +247,11 @@ public sealed partial class AppTests
         await Expect(warning).ToBeVisibleAsync();
         await MoveToAsync(4.5, 3);
         await Expect(warning).Not.ToBeVisibleAsync();
-        await ClickAsync("Pauze");
+        await HoldPauseAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
 
         // Onderweg is er niet altijd internet; dan is er geen kaartachtergrond, maar de route werkt gewoon.
-        await WaitForOfflineAsync();
-        MapOffline = true;
-        await _context.SetOfflineAsync(true);
+        await LoseConnectionAsync();
         await ReloadAsync();
 
         await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
@@ -260,7 +259,7 @@ public sealed partial class AppTests
         await ClickAsync("Verder");
         await MoveToAsync(5, 3);
         await Expect(left).ToHaveTextAsync("Rechtdoor: nog 0,00 km");
-        await ClickAsync("Pauze");
+        await HoldPauseAsync();
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
         await ClickAsync("Weggooien");
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" })).ToBeVisibleAsync();
@@ -289,6 +288,7 @@ public sealed partial class AppTests
     [Fact]
     public async Task Saved_area_can_be_drawn_on_without_connection()
     {
+        Assert.SkipUnless(site.IsChromium, "Een tijdelijk venster van WebKit vergeet de bewaarde kaart bij het herladen; Safari zelf niet.");
         await FakeMapAsync();
         await OpenAsync("routes/nieuw");
         await OpenMapAsync();
@@ -308,9 +308,7 @@ public sealed partial class AppTests
         var stored = await _page.EvaluateAsync<int>("caches.open('offline-map').then(cache => cache.keys()).then(keys => keys.length)");
         Assert.InRange(_foreignRequests.Count - before, 1, stored - 50);
 
-        await WaitForOfflineAsync();
-        MapOffline = true;
-        await _context.SetOfflineAsync(true);
+        await LoseConnectionAsync();
         await ReloadAsync();
         await UnfoldAsync("1 omgeving bewaard");
         await ClickAsync("Tonen");
@@ -397,7 +395,7 @@ public sealed partial class AppTests
 
         await Expect(_page.Locator(".block-list li").First).ToHaveTextAsync(new Regex(@"^Tempo 100 m: van 0,0[34] tot 0,(09|10) km$"));
         await ExpectBlocksAsync(fast: 2, easy: 2);
-        await ClickAsync("Pauze");
+        await HoldPauseAsync();
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
         await ClickAsync("Weggooien");
         await _page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).SelectOptionAsync("Geen");
@@ -554,6 +552,7 @@ public sealed partial class AppTests
     private async Task FakeWeatherAsync(Precipitation perHour)
     {
         _weatherAllowed = true;
+        await KeepRequestsVisibleAsync();
         await _context.RouteAsync(new Regex(@"^https://api\.open-meteo\.com/"), route =>
         {
             return MapOffline
@@ -564,7 +563,7 @@ public sealed partial class AppTests
                         ? WeatherFiles.TwoWeeks(DateTimeOffset.UtcNow, 8.4, 4.6, perHour)
                         : WeatherFiles.Forecast(DateTimeOffset.UtcNow, [.. Enumerable.Repeat(perHour, 10)])),
                     ContentType = "application/json",
-                    Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" },
+                    Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*", ["Cache-Control"] = "no-store" },
                 });
         });
     }
@@ -573,6 +572,7 @@ public sealed partial class AppTests
     private async Task FakeMapAsync()
     {
         _mapAllowed = true;
+        await KeepRequestsVisibleAsync();
         var pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
         var heights = PdokFiles.Heights(80, 80, 4.280, 52.030, 0.0005, (column, row) => (column / 4f) + (row / 8f));
         await _context.RouteAsync(new Regex(@"^https://[a-z]+\.pdok\.nl/"), route =>
@@ -590,6 +590,29 @@ public sealed partial class AppTests
                 ? route.AbortAsync(RequestAbortErrorCode.InternetDisconnected)
                 : route.FulfillAsync(new() { BodyBytes = body, ContentType = type, Headers = new Dictionary<string, string> { ["Access-Control-Allow-Origin"] = "*" } });
         });
+    }
+
+    /// <summary>
+    /// Buiten Chromium ziet Playwright niet wat er langs een service worker gaat. De app zou dan het echte weer en de
+    /// echte kaart ophalen, dus daar doen deze tests het zonder.
+    /// </summary>
+    private async Task KeepRequestsVisibleAsync()
+    {
+        if (!site.IsChromium)
+        {
+            await _context.AddInitScriptAsync("ServiceWorkerContainer.prototype.register = () => new Promise(() => { });");
+        }
+    }
+
+    /// <summary>Al het internet weg, of zonder service worker alleen de kaart en het weer.</summary>
+    private async Task LoseConnectionAsync()
+    {
+        MapOffline = true;
+        if (site.IsChromium)
+        {
+            await WaitForOfflineAsync();
+            await _context.SetOfflineAsync(true);
+        }
     }
 
     /// <summary>Zet de kaart aan en zoekt een plaats, zodat het beeld vastligt.</summary>
@@ -612,7 +635,8 @@ public sealed partial class AppTests
 
     private async Task<LocatorBoundingBoxResult> ScrollToMapAsync()
     {
-        await Map.EvaluateAsync("map => map.scrollIntoView({ block: 'center', behavior: 'instant' })");
+        // Het vak om de kaart: bij de SVG zelf schuift WebKit te ver door.
+        await Map.EvaluateAsync("map => map.parentElement.scrollIntoView({ block: 'center', behavior: 'instant' })");
         return (await Map.BoundingBoxAsync())!;
     }
 

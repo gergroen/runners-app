@@ -53,6 +53,20 @@ public static class FieldChecks
         : value > MaxKilometers ? $"Vul hoogstens {Dutch.Number(MaxKilometers)} km in. De afstand is in kilometers, niet in meters."
         : null;
 
+    /// <summary>Kilometers tussen twee grenzen, zoals een weekdoel of de lengte van een rondje.</summary>
+    /// <param name="text">Wat de loper invult.</param>
+    /// <param name="minMeters">De kleinste waarde die mag.</param>
+    /// <param name="maxMeters">De grootste.</param>
+    /// <param name="mayBeEmpty">Of het veld leeg mag blijven.</param>
+    public static string? Kilometers(string? text, double minMeters, double maxMeters, bool mayBeEmpty = false) =>
+        mayBeEmpty && string.IsNullOrWhiteSpace(text) ? null
+        : Dutch.TryParseNumber(text, out var value) && value * 1000 >= minMeters && value * 1000 <= maxMeters ? null
+        : $"Vul kilometers in, van {Dutch.Number(minMeters / 1000)} tot {Dutch.Number(maxMeters / 1000)}.";
+
+    /// <summary>Leest wat een invoerveld voor een tijdstip teruggeeft.</summary>
+    public static bool TryParseTime(string? text, out TimeOnly time) =>
+        TimeOnly.TryParseExact(text, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+
     /// <summary>De tijd van een loop. Past hij niet bij de afstand, dan staat er een te mooi record in de statistieken.</summary>
     public static string? RunTime(string? text, string? kilometers)
     {

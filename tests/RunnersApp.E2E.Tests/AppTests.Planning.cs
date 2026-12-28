@@ -16,6 +16,7 @@ public sealed partial class AppTests
     [Fact]
     public async Task Planned_run_gives_advice_and_becomes_an_image_to_share()
     {
+        Assert.SkipUnless(site.HasDateField, "Deze browser heeft geen datumveld.");
         // Om 1 uur 's nachts is het hier in elk seizoen donker.
         var start = DateTime.UtcNow.Date.AddDays(2).AddHours(1);
         await FakeMapAsync();
@@ -31,6 +32,8 @@ public sealed partial class AppTests
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Route", Exact = true }).Locator("option:checked")).ToHaveTextAsync("Rondje plas (5,3 km)");
         await ClickAsync("Bewaren");
         await Expect(_page.Locator(".problem")).ToHaveTextAsync("Vul een datum en een tijd in.");
+        await ClickAsync("Morgenochtend");
+        await Expect(_page.GetByLabel("Datum en tijd")).ToHaveValueAsync(new Regex("T08:00$"));
         await _page.GetByLabel("Datum en tijd").FillAsync(start.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture));
         await ClickAsync("Straat bij de start opzoeken");
         await Expect(_page.GetByLabel("Startlocatie")).ToHaveValueAsync("Proefstraat, Testdorp");
@@ -57,7 +60,7 @@ public sealed partial class AppTests
 
         await ClickAsync("Link kopiëren");
         await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
-        var link = Regex.Match(await _page.EvaluateAsync<string>("navigator.clipboard.readText()"), @"http\S+").Value;
+        var link = Regex.Match(await CopiedAsync(), @"http\S+").Value;
         await using (var other = await site.Browser.NewContextAsync())
         {
             var page = await other.NewPageAsync();
@@ -69,6 +72,7 @@ public sealed partial class AppTests
 
         await ClickLinkAsync("Loop starten");
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Route volgen" }).Locator("option:checked")).ToHaveTextAsync(new Regex("^Rondje plas"));
+        await Expect(_page.GetByRole(AriaRole.Region, new() { Name = "Geplande loop" }).GetByText("Nachtloop")).ToBeVisibleAsync();
 
         // Ook een geplande loop hoort in de back-up.
         await _page.GetByRole(AriaRole.Link, new() { Name = "Instellingen" }).ClickAsync();
@@ -96,7 +100,8 @@ public sealed partial class AppTests
         await FakeMapAsync();
         await OpenAsync("instellingen");
         await _page.GetByLabel("Kaart gebruiken").CheckAsync();
-        await OpenAsync("gepland/nieuw");
+        await _page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Link, new() { Name = "Overzicht" }).ClickAsync();
+        await ClickLinkAsync("Loop plannen");
         await ClickAsync("Plek opzoeken");
         await Expect(_page.GetByText("Vul eerst een straat, plaats of adres in.")).ToBeVisibleAsync();
         var place = _page.GetByLabel("Startlocatie");

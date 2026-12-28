@@ -1,0 +1,100 @@
+@page "/schoenen"
+@inject RunnersData Data
+@inject Device Device
+
+<PageTitle>Schoenen – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Schoenen</h1>
+    <p>Houd bij hoeveel je op elk paar loopt. De demping van de meeste schoenen is na 500 tot 800 kilometer op.</p>
+    @if (_editing is null)
+    {
+        <div class="row"><button class="button" type="button" @onclick="() => Edit(null)">Paar toevoegen</button></div>
+        <ShoeList Uses="_uses" Chosen="Edit" />
+    }
+    else
+    {
+        <CheckedForm Class="card stack" Submitted="SaveAsync">
+            <h2>@(_isNew ? "Nieuw paar" : _editing.Name)</h2>
+            <TextField Label="Naam" @bind-Value="_name" Check="@(t => string.IsNullOrWhiteSpace(t) ? "Geef het paar een naam, zoals het merk of de kleur." : FieldChecks.Name(t, _otherNames, "Je hebt al een paar met deze naam."))" maxlength="60" placeholder="Bijvoorbeeld: blauwe Asics" />
+            <TextField Label="Al gelopen voor deze app (km)" @bind-Value="_start" Check="t => FieldChecks.Kilometers(t, 0, 10_000_000, mayBeEmpty: true)" Keyboard="decimal" Inline placeholder="0" />
+            <TextField Label="Vervangen na (km)" @bind-Value="_limit" Check="t => FieldChecks.Kilometers(t, 50_000, 5_000_000)" Keyboard="decimal" Inline />
+            @if (!_isNew)
+            {
+                <label class="check"><input type="checkbox" @bind="_isRetired" /><span>Niet meer in gebruik<br /><span class="muted small">Blijft bij oude loopjes staan, maar je kunt het niet meer kiezen.</span></span></label>
+            }
+            @if (_error is not null)
+            {
+                <p class="message error" role="alert">@_error</p>
+            }
+            <div class="row">
+                <button class="button" type="submit">Bewaren</button>
+                <button class="button quiet" type="button" @onclick="() => _editing = null">Annuleren</button>
+                @if (!_isNew)
+                {
+                    <button class="button danger" type="button" @onclick="DeleteAsync">Verwijderen</button>
+                }
+            </div>
+        </CheckedForm>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Shoe.ShoeUse> _uses = [];
+    private HashSet<string> _otherNames = [];
+    private Shoe? _editing;
+    private bool _isNew;
+    private string? _name;
+    private string? _start;
+    private string? _limit;
+    private bool _isRetired;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var activities = await Data.GetActivitiesAsync();
+        _uses = [.. (await Data.GetShoesAsync()).Select(s => s.Use(activities))];
+    }
+
+    private void Edit(Shoe? shoe)
+    {
+        (_isNew, _editing, _error) = (shoe is null, shoe ?? new Shoe { Id = Guid.CreateVersion7(), Name = "" }, null);
+        _otherNames = _uses.Where(u => u.Shoe.Id != _editing.Id).Select(u => u.Shoe.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        (_name, _isRetired) = (_editing.Name, _editing.IsRetired);
+        (_start, _limit) = (_editing.StartMeters > 0 ? Text(_editing.StartMeters) : null, Text(_editing.LimitMeters));
+    }
+
+    private Task SaveAsync() => TryAsync(() => Data.SaveShoeAsync(_editing! with
+    {
+        Name = _name!.Trim(),
+        StartMeters = Dutch.TryParseNumber(_start, out var start) ? start * 1000 : 0,
+        LimitMeters = Dutch.TryParseNumber(_limit, out var limit) ? limit * 1000 : Shoe.DefaultLimitMeters,
+        IsRetired = _isRetired,
+    }));
+
+    private async Task DeleteAsync()
+    {
+        if (await Device.ConfirmAsync($"'{_editing!.Name}' verwijderen? Je loopjes blijven, maar daar staan dan geen schoenen meer bij."))
+        {
+            await TryAsync(() => Data.DeleteShoeAsync(_editing.Id));
+        }
+    }
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            await LoadAsync();
+            _editing = null;
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private static string Text(double meters) => Dutch.Number(meters / 1000, meters % 1000 == 0 ? 0 : 1).Replace(".", "", StringComparison.Ordinal);
+}

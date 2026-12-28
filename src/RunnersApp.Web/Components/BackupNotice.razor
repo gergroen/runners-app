@@ -1,0 +1,58 @@
+@* Vraagt af en toe om een back-up: alles staat alleen op dit apparaat. *@
+@inject BackupFile Backups
+@inject TimeProvider Time
+
+@if (_isDone)
+{
+    <p class="message" role="status">Back-up gemaakt. Zet het bestand op een plek buiten je telefoon, zoals je mail of je computer.</p>
+}
+else if (_reason is not null)
+{
+    <section class="card stack" aria-label="Back-up">
+        <p><strong>Tijd voor een back-up.</strong> @_reason Je gegevens staan alleen op dit apparaat.</p>
+        @if (_error is not null)
+        {
+            <p class="message error" role="alert">@_error</p>
+        }
+        <div class="row">
+            <button class="button" type="button" @onclick="() => TryAsync(MakeAsync)">Back-up maken</button>
+            <button class="button quiet" type="button" @onclick="() => TryAsync(PostponeAsync)">Later</button>
+        </div>
+    </section>
+}
+
+@code {
+    private string? _reason;
+    private string? _error;
+    private bool _isDone;
+
+    [Parameter, EditorRequired] public AppSettings Settings { get; set; } = new();
+
+    [Parameter, EditorRequired] public int Runs { get; set; }
+
+    protected override void OnInitialized() => _reason = BackupReminder.For(Settings, Runs, Time.GetLocalNow());
+
+    private async Task MakeAsync()
+    {
+        await Backups.DownloadAsync();
+        _isDone = true;
+    }
+
+    private async Task PostponeAsync()
+    {
+        await Backups.PostponeAsync();
+        _reason = null;
+    }
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+}

@@ -88,21 +88,36 @@ public sealed record MapWindow(double CenterX, double CenterY, double Zoom, doub
         return this with { CenterX = x, CenterY = y };
     }
 
+    /// <summary>
+    /// Hoe ver een tekening voor een ander beeld met dezelfde zoom moet opschuiven om hier te kloppen. Zo hoeft een
+    /// kaart die met de loper meeloopt niet elke seconde opnieuw getekend te worden.
+    /// </summary>
+    public (double X, double Y) ShiftFrom(MapWindow drawn)
+    {
+        var ((left, top), (drawnLeft, drawnTop)) = (Corner, drawn.Corner);
+        return (drawnLeft - left, drawnTop - top);
+    }
+
+    /// <summary>De linkerbovenhoek in kaartpixels bij deze zoom.</summary>
+    private (double Left, double Top) Corner => ((CenterX * Scale) - (Width / 2), (CenterY * Scale) - (Height / 2));
+
     /// <param name="margin">Zoveel pixels buiten beeld ook meenemen, zodat verschuiven niet meteen een leeg vlak toont.</param>
     /// <param name="maxZoom">Scherpere tegels zijn er niet; deze worden dan vergroot.</param>
+    /// <param name="drawn">Het beeld waarvoor getekend wordt, als dat een ander is (<see cref="ShiftFrom"/>).</param>
     /// <returns>De tegels en de maat waarop ze getekend worden.</returns>
-    public (double Size, IReadOnlyList<MapTile> Tiles) Tiles(double margin = 0, int maxZoom = (int)MaxZoom)
+    public (double Size, IReadOnlyList<MapTile> Tiles) Tiles(double margin = 0, int maxZoom = (int)MaxZoom, MapWindow? drawn = null)
     {
         var zoom = Math.Min((int)Math.Round(Zoom), maxZoom);
         var size = WebMercator.TileSize * Math.Pow(2, Zoom - zoom);
-        var (left, top) = ((CenterX * Scale) - (Width / 2), (CenterY * Scale) - (Height / 2));
+        var (left, top) = Corner;
+        var (drawnLeft, drawnTop) = (drawn ?? this).Corner;
         var count = 1 << zoom;
         var tiles = new List<MapTile>();
         for (var y = Math.Max(0, (int)Math.Floor((top - margin) / size)); y < count && y * size < top + Height + margin; y++)
         {
             for (var x = Math.Max(0, (int)Math.Floor((left - margin) / size)); x < count && x * size < left + Width + margin; x++)
             {
-                tiles.Add(new MapTile(zoom, x, y, (x * size) - left, (y * size) - top));
+                tiles.Add(new MapTile(zoom, x, y, (x * size) - drawnLeft, (y * size) - drawnTop));
             }
         }
 
@@ -110,22 +125,25 @@ public sealed record MapWindow(double CenterX, double CenterY, double Zoom, doub
     }
 
     /// <summary>De lijn als SVG-pad, zonder punten die op het scherm samenvallen.</summary>
-    public string Path(IReadOnlyList<TrackPoint> points)
+    public string Path(IReadOnlyList<TrackPoint> points) => Path(points, 0, points.Count - 1);
+
+    /// <summary>Een deel van de lijn, van punt <paramref name="first"/> tot en met <paramref name="last"/>.</summary>
+    public string Path(IReadOnlyList<TrackPoint> points, int first, int last)
     {
         var path = new StringBuilder();
-        (double X, double Y) last = default;
-        for (var i = 0; i < points.Count; i++)
+        (double X, double Y) previous = default;
+        for (var i = first; i <= last; i++)
         {
             var (x, y) = Project(points[i]);
-            var starts = i == 0 || points[i].StartsSegment;
-            var ends = i == points.Count - 1 || points[i + 1].StartsSegment;
-            if (!starts && !ends && Math.Abs(x - last.X) < MinStepPixels && Math.Abs(y - last.Y) < MinStepPixels)
+            var starts = i == first || points[i].StartsSegment;
+            var ends = i == last || points[i + 1].StartsSegment;
+            if (!starts && !ends && Math.Abs(x - previous.X) < MinStepPixels && Math.Abs(y - previous.Y) < MinStepPixels)
             {
                 continue;
             }
 
             path.Append(CultureInfo.InvariantCulture, $"{(starts ? 'M' : 'L')}{x:0.#} {y:0.#}");
-            last = (x, y);
+            previous = (x, y);
         }
 
         return path.ToString();

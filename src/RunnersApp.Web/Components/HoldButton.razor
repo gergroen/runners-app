@@ -1,0 +1,11 @@
+@* Een knop om ingedrukt te houden, zodat hij onderweg niet per ongeluk afgaat. Het wachten zit in device.js. *@
+<button class="button big hold" type="button" data-hold @onclick="Held">
+    <span>@ChildContent</span>
+    <small>ingedrukt houden</small>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    [Parameter, EditorRequired] public EventCallback Held { get; set; }
+}

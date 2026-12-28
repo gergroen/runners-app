@@ -87,7 +87,7 @@
             }
             <div class="row">
                 <button class="button" type="submit">Bewaren</button>
-                <a class="button quiet" href="opnemen@(_existing is null ? null : $"?schema={_existing.Id}")">Annuleren</a>
+                <a class="button quiet" href="schemas">Annuleren</a>
                 @if (_existing is not null)
                 {
                     <button class="button danger" type="button" @onclick="DeleteAsync">Schema verwijderen</button>
@@ -101,7 +101,7 @@
     }
     else if (_loaded)
     {
-        <p>Dit schema staat niet op dit apparaat. <a href="opnemen">Terug naar opnemen</a></p>
+        <p>Dit schema staat niet op dit apparaat. <a href="schemas">Alle schema's</a></p>
     }
 </div>
 
@@ -127,11 +127,16 @@
 
     [Parameter] public Guid? Id { get; set; }
 
+    /// <summary>Begin met dit voorbeeld (<see cref="PlanTemplate.Key"/>).</summary>
+    [SupplyParameterFromQuery(Name = "voorbeeld")] public string? Example { get; set; }
+
     private string Heading => Id is null ? "Nieuw schema" : "Schema aanpassen";
 
     /// <summary>De naam als de loper niets invult. Een tweede schema heet anders: in de keuzelijst zie je alleen de naam.</summary>
-    private string DefaultName =>
-        Enumerable.Range(1, _otherNames.Count + 1).Select(n => n == 1 ? "Interval" : $"Interval {n}").First(n => !_otherNames.Contains(n));
+    private string DefaultName => FreeName("Interval");
+
+    private string FreeName(string name) => name.Length == 0 ? name
+        : Enumerable.Range(1, _otherNames.Count + 1).Select(n => n == 1 ? name : $"{name} {n}").First(n => !_otherNames.Contains(n));
 
     /// <summary>Alles wat er is ingevuld, om te zien of er iets veranderd is.</summary>
     private string Entered => string.Join('|', (string?[])[_name, _warmUp, _coolDown, _series, .. _groups.SelectMany(g => g.Blocks.Select(b => $"{b.Kind} {b.Unit} {b.Length} {b.Pace}").Prepend(g.Repeats))]);
@@ -164,7 +169,7 @@
         }
 
         // Een nieuw schema begint met een bruikbaar voorbeeld in plaats van een leeg formulier.
-        var plan = _existing ?? new IntervalPlan
+        var plan = _existing ?? PlanTemplate.Find(Example)?.Plan ?? new IntervalPlan
         {
             Id = Guid.Empty,
             Name = "",
@@ -173,7 +178,7 @@
             Blocks = [new(BlockKind.Fast, TimeSpan.FromMinutes(1)), new(BlockKind.Recovery, TimeSpan.FromSeconds(90))],
             CoolDown = TimeSpan.FromMinutes(5),
         };
-        _name = plan.Name;
+        _name = _existing is null ? FreeName(plan.Name) : plan.Name;
         _warmUp = Text(plan.WarmUp);
         _coolDown = Text(plan.CoolDown);
         _series = Text(plan.Groups is null ? 1 : plan.Repeats);
@@ -235,7 +240,7 @@
         {
             await Data.DeletePlanAsync(_existing.Id);
             _saved = Entered;
-            Navigation.NavigateTo("opnemen");
+            Navigation.NavigateTo("schemas");
         }
         catch (StorageException e)
         {

@@ -54,7 +54,7 @@ public sealed class OfflineMaps(PdokClient pdok, MapCache cache, RunnersData dat
         // Omgevingen kunnen elkaar overlappen.
         var others = Areas.Where(a => a.Id != area.Id).ToList();
         await StoreAsync(others);
-        await cache.RemoveAsync([.. Urls(area).Except(others.SelectMany(Urls))]);
+        await cache.RemoveAsync([.. Urls(area).Concat(OldUrls(area)).Except(others.SelectMany(a => Urls(a).Concat(OldUrls(a))))]);
     });
 
     public async Task ClearAsync()
@@ -83,6 +83,10 @@ public sealed class OfflineMaps(PdokClient pdok, MapCache cache, RunnersData dat
             await StoreAsync(Current = area with { IsComplete = false, SavedOn = data.Today });
             await FetchAsync(area, refresh);
             Current = Current with { IsComplete = !_stop };
+            if (!_stop)
+            {
+                await cache.RemoveAsync([.. OldUrls(area)]);
+            }
         }
         catch (Exception e) when (e is MapServiceException or StorageException)
         {
@@ -106,6 +110,9 @@ public sealed class OfflineMaps(PdokClient pdok, MapCache cache, RunnersData dat
     private static string[] Urls(OfflineArea area) => [.. area.PathTiles().Select(Pdok.PathsUrl), .. ImageUrls(area)];
 
     private static IEnumerable<string> ImageUrls(OfflineArea area) => area.MapTiles().Where(Pdok.Covers).Select(t => Pdok.MapUrl(t, aerial: false));
+
+    /// <summary>De gekleurde kaart van een oudere app. Zolang de omgeving niet is bijgewerkt, toont de service worker die nog.</summary>
+    private static IEnumerable<string> OldUrls(OfflineArea area) => area.MapTiles().Where(Pdok.Covers).Select(Pdok.ColorMapUrl);
 
     private async Task FetchAsync(OfflineArea area, bool refresh)
     {

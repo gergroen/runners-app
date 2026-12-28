@@ -48,6 +48,20 @@ public class MapViewTests
 
 public class DutchTests
 {
+    [Theory]
+    [InlineData(1, 312, 312, "1 kilometer. In 5 minuten 12.")]
+    [InlineData(5, 300, 1_661, "5 kilometer. Laatste kilometer: 5 minuten. Totaal: 27 minuten 41.")]
+    [InlineData(12, 61, 3_661, "12 kilometer. Laatste kilometer: 1 minuut 1. Totaal: 1 uur 1 minuut 1.")]
+    public void Voice_says_the_time_in_full(int number, double last, double total, string expected) =>
+        Assert.Equal(expected, Spoken.Kilometer(number, TimeSpan.FromSeconds(last), TimeSpan.FromSeconds(total)));
+
+    [Theory]
+    [InlineData(0, "0 seconden")]
+    [InlineData(1, "1 seconde")]
+    [InlineData(59.9, "59 seconden")]
+    [InlineData(3_600, "1 uur")]
+    public void Voice_says_short_times_too(double seconds, string expected) => Assert.Equal(expected, Spoken.Duration(TimeSpan.FromSeconds(seconds)));
+
     [Fact]
     public void Formats_the_dutch_way()
     {
@@ -127,5 +141,50 @@ public class DutchTests
     {
         Assert.True(Dutch.TryParseNumber(text, out var value));
         Assert.Equal(expected, value);
+    }
+}
+
+public class MovingMapTests
+{
+    private static readonly MapWindow Drawn = MapWindow.Around(new TrackPoint(52.01, 4.29), 16, 390, 300);
+
+    [Fact]
+    public void Shifted_drawing_shows_every_point_where_it_belongs()
+    {
+        var now = Drawn.CenterOn(new TrackPoint(52.013, 4.284));
+        var (x, y) = now.ShiftFrom(Drawn);
+        var point = new TrackPoint(52.0125, 4.2851);
+
+        var (drawnX, drawnY) = Drawn.Project(point);
+        var (nowX, nowY) = now.Project(point);
+
+        Assert.Equal(nowX, drawnX + x, 3);
+        Assert.Equal(nowY, drawnY + y, 3);
+        Assert.Equal((0, 0), Drawn.ShiftFrom(Drawn));
+    }
+
+    [Fact]
+    public void Tiles_for_a_shifted_drawing_still_cover_the_view()
+    {
+        var now = Drawn.CenterOn(new TrackPoint(52.013, 4.284));
+        var (x, y) = now.ShiftFrom(Drawn);
+        var (size, tiles) = now.Tiles(drawn: Drawn);
+        var (_, plain) = now.Tiles();
+
+        Assert.Equal(plain.Select(t => (t.Zoom, t.X, t.Y)), tiles.Select(t => (t.Zoom, t.X, t.Y)));
+        Assert.True(tiles.Min(t => t.Left) + x <= 0 && tiles.Max(t => t.Left) + size + x >= now.Width);
+        Assert.True(tiles.Min(t => t.Top) + y <= 0 && tiles.Max(t => t.Top) + size + y >= now.Height);
+    }
+
+    [Fact]
+    public void Line_in_pieces_joins_up()
+    {
+        var points = TestTracks.Straight(1_000, 300);
+
+        var (first, second) = (Drawn.Path(points, 0, 40), Drawn.Path(points, 40, points.Count - 1));
+
+        Assert.StartsWith("M", second, StringComparison.Ordinal);
+        Assert.EndsWith(second[1..second.IndexOf('L', StringComparison.Ordinal)], first, StringComparison.Ordinal);
+        Assert.Equal(1, second.Count(c => c == 'M'));
     }
 }

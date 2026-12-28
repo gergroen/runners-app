@@ -4,183 +4,262 @@
 @inject RunnersData Data
 @inject Device Device
 @inject NavigationManager Navigation
+@inject TimeProvider Time
 
 <PageTitle>Opnemen – Runners App</PageTitle>
 
-<div class="page">
-    <h1 tabindex="-1" @ref="_heading">@(WithoutGps ? "Intervalschema" : "Loop opnemen")</h1>
-    @if (_restored)
-    {
-        <p class="message">@(Session.Group is not null ? "Je groepsloop was onderbroken. Met Verder haak je weer in." : Session.ScheduleOnly ? "Je vorige schema was niet afgerond. Ga verder of stop." : "Je vorige opname was niet afgerond. Ga verder of bewaar hem.")</p>
-    }
-    @if (Session.Problem is { } problem)
-    {
-        <p class="message error" role="alert">@problem</p>
-    }
-    @if (Session is { IsMuted: true, ScreenOff: true, Group: not null })
-    {
-        <p class="message error" role="alert">Het fluitje staat stil. Het schema loopt door.</p>
-        <p><button class="button" type="button" data-play-track @onclick="Session.ResumeTrackAsync">Geluid weer aan</button></p>
-    }
-    else if (Session.IsMuted)
-    {
-        <p class="message error" role="alert">Je browser houdt het fluitje tegen. @(Session.ScreenOff ? "Tik op Pauze en daarna op Verder." : "Tik ergens op het scherm om het geluid weer aan te zetten.")</p>
-    }
-    @if (Session.IsActive)
-    {
-        @if (Session.Intervals is { } intervals && !IsOutOfStep)
+@if (Session.IsRunning)
+{
+    @* Onderweg alleen wat je in een oogopslag moet zien; MainLayout laat de balken dan weg. *@
+    <div class="run">
+        <h1 class="unseen" tabindex="-1" @ref="_heading">@Heading</h1>
+        @Notices
+        @if (Session.Intervals is { } intervals)
         {
             <IntervalPanel Progress="intervals" Active="Session.ActiveTime" Meters="@(Session.ScheduleOnly ? null : Distance)" />
+            <dl class="figures @(WithoutGps ? "single" : "beside")">
+                @Figure((WithoutGps ? "Totale tijd" : "Tijd", Dutch.Duration(Session.ActiveTime), "timer"))
+                @if (!WithoutGps)
+                {
+                    @Figure(("Afstand", Dutch.Kilometers(Distance), null))
+                    @Figure(("Tempo nu", Dutch.Pace(Session.CurrentPace), null))
+                }
+            </dl>
         }
-        <section class="card recorder">
-            <div>
-                <p class="muted">Tijd</p>
-                <p class="clock" role="timer">@Dutch.Duration(Session.ActiveTime)</p>
-            </div>
-            @if (!WithoutGps)
-            {
-                <dl class="tiles">
-                    <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
-                    <div><dt>@(Session.Intervals is null ? "Gemiddeld tempo" : "Gemiddeld")</dt><dd>@Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime))</dd></div>
-                </dl>
-            }
-            <div class="row">
-                @if (Session.IsDone)
-                {
-                    <button class="button big" type="button" @onclick="CloseAsync">Sluiten</button>
-                }
-                else if (Session.Recorder?.State == RecorderState.Running)
-                {
-                    @if (Session.Group is not null)
-                    {
-                        <button class="button big danger" type="button" @onclick="LeaveGroupAsync">Stoppen</button>
-                    }
-                    else
-                    {
-                        <button class="button big" type="button" @onclick="Session.PauseAsync">Pauze</button>
-                        @if (Session.ScheduleOnly)
-                        {
-                            <button class="button big quiet" type="button" @onclick="Session.SkipBlockAsync">Volgend blok</button>
-                        }
-                    }
-                }
-                else
-                {
-                    @if (!Session.HasLeftGroup)
-                    {
-                        <button class="button big" type="button" data-play-track @onclick="() => Session.StartAsync()">Verder</button>
-                    }
-                    @if (Session.ScheduleOnly)
-                    {
-                        <button class="button big danger" type="button" @onclick="CloseAsync">Stoppen</button>
-                    }
-                }
-            </div>
-            @if (!WithoutGps && Session.Recorder?.State == RecorderState.Running)
-            {
-                <p class="muted small">@(Session.Recorder.LastAccuracyMeters is { } accuracy ? $"GPS op ± {Dutch.Meters(accuracy)}" : "GPS zoekt waar je bent…")</p>
-            }
-        </section>
-        @if (Session.Recorder?.State == RecorderState.Paused && !Session.ScheduleOnly)
+        else
         {
-            <section class="card stack">
-                <h2>Klaar met lopen?</h2>
-                <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="@DefaultTitle" /></label>
-                <label class="field">
-                    <span>Soort</span>
-                    <select @bind="_type">
-                        @foreach (var type in Enum.GetValues<ActivityType>())
-                        {
-                            <option value="@type">@type.Name()</option>
-                        }
-                    </select>
-                </label>
-                @if (_error is not null)
-                {
-                    <p class="message error" role="alert">@_error</p>
-                }
-                <div class="row">
-                    <button class="button" type="button" @onclick="FinishAsync">Afronden en bewaren</button>
-                    <button class="button danger" type="button" @onclick="DiscardAsync">Weggooien</button>
-                </div>
-            </section>
-        }
-        @if (Session.CanInvite || (Session.Group is not null && !IsOutOfStep && !Session.IsDone))
-        {
-            <GroupPanel />
-        }
-        @if (!WithoutGps && Session.Route is { } route)
-        {
-            @RouteOnMap(route)
-        }
-        @KeepOpen
-    }
-    else if (_loaded)
-    {
-        <section class="card stack">
-            <label class="field">
-                <span>Intervalschema</span>
-                <select value="@_plan?.Id" @onchange="ChoosePlanAsync">
-                    <option value="">Geen</option>
-                    @foreach (var plan in _plans)
-                    {
-                        <option value="@plan.Id">@plan.Name</option>
-                    }
-                </select>
-            </label>
-            <div class="row">
-                @if (_plan is not null)
-                {
-                    <a class="button quiet" href="schemas/@_plan.Id">Aanpassen</a>
-                }
-                <a class="button quiet" href="schemas/nieuw">Nieuw schema</a>
-            </div>
-            @if (_plan is not null)
-            {
-                <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>
-                <ScheduleOptions @key="_plan.Id" Plan="_plan" @bind-Record="_record" @bind-Record:after="PrepareScreenOffAsync" @bind-ScreenOff="_screenOff" @bind-ScreenOff:after="PrepareScreenOffAsync" />
-            }
-            @if (_routes.Count > 0 && !WithoutGps)
-            {
-                <label class="field">
-                    <span>Route volgen</span>
-                    <select value="@_route?.Id" @onchange="ChooseRouteAsync">
-                        <option value="">Geen</option>
-                        @foreach (var saved in _routes)
-                        {
-                            <option value="@saved.Id">@saved.Name (@Dutch.Kilometers(saved.DistanceMeters, 1))</option>
-                        }
-                    </select>
-                </label>
-            }
-        </section>
-        @if (_route is not null && !WithoutGps)
-        {
-            @RouteOnMap(_route)
+            <dl class="figures @(Session.Recorder!.IsAutoPaused ? "still" : null)">
+                @Figure(("Afstand", Dutch.Kilometers(Distance), null))
+                @Figure((Session.Recorder.IsAutoPaused ? "Tijd staat stil" : "Tijd", Dutch.Duration(Session.ActiveTime), "timer"))
+                @Figure(("Tempo nu", Dutch.Pace(Session.CurrentPace), null))
+                @Figure(("Gemiddeld", AveragePace, null))
+            </dl>
         }
         @if (!WithoutGps)
         {
-            <RainAhead Place="_route?.Follower.Route.Points[0]" />
+            @OnMap(Session.Route)
         }
-        <Fold Title="Samen lopen" Summary="meedoen met een groep">
-            <p>Is je groep al gestart? Haak in met de link die je kreeg.</p>
-            <div class="row"><a class="button quiet" href="@ShareCodec.GroupPage">Meedoen met een groep</a></div>
-            @if (_plan is not null)
-            {
-                <p class="muted small">@(GroupRun.Supports(_plan) ? "Samen met een groep? Nodig die uit zodra je gestart bent." : "Samen met een groep kan niet met dit schema: het heeft blokken op afstand.")</p>
-            }
-        </Fold>
+    </div>
+    <div class="page beyond">
+        @if (Session.CanInvite || Session.Group is not null)
+        {
+            <GroupPanel />
+        }
+        @Legend
+        @if (!WithoutGps && Session.Recorder!.LastAccuracyMeters is { } accuracy)
+        {
+            <p class="muted small">GPS op ± @Dutch.Meters(accuracy)</p>
+        }
         @KeepOpen
-    }
-</div>
-@if (!Session.IsActive && _loaded)
+        <p><a href="">Naar het overzicht</a>, je loop gaat door.</p>
+    </div>
+    <div class="runbar">
+        @if (Session.Group is not null)
+        {
+            <button class="button big danger" type="button" @onclick="LeaveGroupAsync">Stoppen</button>
+        }
+        else
+        {
+            <HoldButton Held="Session.PauseAsync">Pauze</HoldButton>
+            @if (Session.ScheduleOnly)
+            {
+                <button class="button big quiet" type="button" @onclick="Session.SkipBlockAsync">Volgend blok</button>
+            }
+        }
+    </div>
+}
+else
 {
-    <div class="startbar"><button class="button big" type="button" data-play-track @onclick="StartAsync">Start</button></div>
+    <div class="page">
+        <h1 tabindex="-1" @ref="_heading">@Heading</h1>
+        @if (_restored)
+        {
+            <p class="message">@(Session.Group is not null ? "Je groepsloop was onderbroken. Met Verder haak je weer in." : Session.ScheduleOnly ? "Je vorige schema was niet afgerond. Ga verder of stop." : "Je vorige opname was niet afgerond. Ga verder of bewaar hem.")</p>
+        }
+        @Notices
+        @if (Session.IsActive)
+        {
+            @if (Session.Intervals is { } intervals && !IsOutOfStep)
+            {
+                <IntervalPanel Progress="intervals" Active="Session.ActiveTime" Meters="@(Session.ScheduleOnly ? null : Distance)" />
+            }
+            <section class="card recorder">
+                <div>
+                    <p class="muted">Tijd</p>
+                    <p class="clock" role="timer">@Dutch.Duration(Session.ActiveTime)</p>
+                </div>
+                @if (!WithoutGps)
+                {
+                    <dl class="tiles">
+                        <div><dt>Afstand</dt><dd>@Dutch.Kilometers(Distance)</dd></div>
+                        <div><dt>@(Session.Intervals is null ? "Gemiddeld tempo" : "Gemiddeld")</dt><dd>@AveragePace</dd></div>
+                    </dl>
+                }
+                <div class="row">
+                    @if (Session.IsDone)
+                    {
+                        <button class="button big" type="button" @onclick="CloseAsync">Sluiten</button>
+                    }
+                    else
+                    {
+                        @if (!Session.HasLeftGroup)
+                        {
+                            <button class="button big" type="button" data-play-track @onclick="() => Session.StartAsync()">Verder</button>
+                        }
+                        @if (Session.ScheduleOnly)
+                        {
+                            <button class="button big danger" type="button" @onclick="CloseAsync">Stoppen</button>
+                        }
+                    }
+                </div>
+            </section>
+            @if (!Session.ScheduleOnly)
+            {
+                <section class="card stack">
+                    <h2>Klaar met lopen?</h2>
+                    <label class="field"><span>Naam</span><input type="text" @bind="_title" maxlength="100" placeholder="@DefaultTitle" /></label>
+                    <label class="field">
+                        <span>Soort</span>
+                        <select @bind="_type">
+                            @foreach (var type in Enum.GetValues<ActivityType>())
+                            {
+                                <option value="@type">@type.Name()</option>
+                            }
+                        </select>
+                    </label>
+                    <ShoeField All="_shoes" @bind-Value="_shoeId" PickLatest />
+                    @if (_error is not null)
+                    {
+                        <p class="message error" role="alert">@_error</p>
+                    }
+                    <div class="row">
+                        <button class="button" type="button" @onclick="FinishAsync">Afronden en bewaren</button>
+                        <button class="button danger" type="button" @onclick="DiscardAsync">Weggooien</button>
+                    </div>
+                </section>
+                @if (Session.Group is null)
+                {
+                    <section class="stack" aria-label="Kaart">
+                        @OnMap(Session.Route)
+                        @Legend
+                    </section>
+                }
+            }
+            @KeepOpen
+        }
+        else if (_loaded)
+        {
+            @if (_planned is { } planned)
+            {
+                <section class="card stack" aria-label="Geplande loop">
+                    <div class="row between">
+                        <h2>@planned.Name</h2>
+                        <button class="button quiet" type="button" @onclick="DropPlannedAsync">Andere loop</button>
+                    </div>
+                    <p class="muted small">@When(planned)</p>
+                    @if (planned.Advice is not null)
+                    {
+                        <p>@planned.Advice</p>
+                    }
+                </section>
+            }
+            else if (_suggestion is { } suggestion)
+            {
+                <section class="card row between" aria-label="Geplande loop">
+                    <div>
+                        <h2>@suggestion.Name</h2>
+                        <p class="muted small">@When(suggestion)</p>
+                    </div>
+                    <button class="button quiet" type="button" @onclick="() => ChoosePlannedAsync(suggestion)">Deze loop doen</button>
+                </section>
+            }
+            <section class="card stack">
+                <label class="field">
+                    <span>Intervalschema</span>
+                    <select value="@_plan?.Id" @onchange="ChoosePlanAsync">
+                        <option value="">Geen</option>
+                        @foreach (var plan in _plans)
+                        {
+                            <option value="@plan.Id">@plan.Name</option>
+                        }
+                    </select>
+                </label>
+                <div class="row">
+                    @if (_plan is not null && _plan != _planned?.Plan)
+                    {
+                        <a class="button quiet" href="schemas/@_plan.Id">Aanpassen</a>
+                    }
+                    <a class="button quiet" href="schemas">@(_plans.Count == 0 ? "Schema kiezen of maken" : "Alle schema's")</a>
+                </div>
+                @if (_plan is not null)
+                {
+                    <p>@_plan.Describe()@(_plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")</p>
+                    <ScheduleOptions @key="_plan.Id" Plan="_plan" @bind-Record="_record" @bind-Record:after="PrepareScreenOffAsync" @bind-ScreenOff="_screenOff" @bind-ScreenOff:after="PrepareScreenOffAsync" />
+                }
+                @if (_routes.Count > 0 && !WithoutGps)
+                {
+                    <label class="field">
+                        <span>Route volgen</span>
+                        <select value="@_route?.Id" @onchange="ChooseRouteAsync">
+                            <option value="">Geen</option>
+                            @foreach (var saved in _routes)
+                            {
+                                <option value="@saved.Id">@saved.Name (@Dutch.Kilometers(saved.DistanceMeters, 1))</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </section>
+            @if (_route is not null && !WithoutGps)
+            {
+                <section class="stack" aria-label="Route volgen">
+                    @OnMap(_route)
+                    @Legend
+                </section>
+            }
+            @if (!WithoutGps)
+            {
+                <RainAhead Place="_route?.Follower.Route.Points[0]" />
+                <Fold Title="Hulp onderweg" Summary="@HelpSummary">
+                    <label class="check">
+                        <input type="checkbox" checked="@(!_settings.MuteKilometers)" disabled="@(!_hasVoice)" @onchange="e => ChangeAsync(s => s with { MuteKilometers = e.Value is not true })" />
+                        <span>Stem per kilometer<br /><span class="muted small">@(_hasVoice ? "Je telefoon zegt na elke kilometer je afstand en tempo." : "Dit apparaat heeft geen Nederlandse stem. Die installeer je in de instellingen van je telefoon.")</span></span>
+                    </label>
+                    @if (_hasVoice && !_settings.MuteKilometers)
+                    {
+                        <div class="row"><button class="button quiet" type="button" @onclick="@(() => Device.SayAsync(Spoken.Kilometer(3, new TimeSpan(0, 5, 42), new TimeSpan(0, 17, 20))))">Stem testen</button></div>
+                    }
+                    <label class="check">
+                        <input type="checkbox" checked="@(!_settings.KeepClockRunning)" @onchange="e => ChangeAsync(s => s with { KeepClockRunning = e.Value is not true })" />
+                        <span>Automatische pauze<br /><span class="muted small">De klok staat stil als jij stilstaat, zoals bij een stoplicht. Met een intervalschema loopt hij altijd door.</span></span>
+                    </label>
+                    @if (_error is not null)
+                    {
+                        <p class="message error" role="alert">@_error</p>
+                    }
+                </Fold>
+            }
+            <Fold Title="Samen lopen" Summary="meedoen met een groep">
+                <p>Is je groep al gestart? Haak in met de link die je kreeg.</p>
+                <div class="row"><a class="button quiet" href="@ShareCodec.GroupPage">Meedoen met een groep</a></div>
+                @if (_plan is not null)
+                {
+                    <p class="muted small">@(GroupRun.Supports(_plan) ? "Samen met een groep? Nodig die uit zodra je gestart bent." : "Samen met een groep kan niet met dit schema: het heeft blokken op afstand.")</p>
+                }
+            </Fold>
+            @KeepOpen
+        }
+    </div>
+    @if (!Session.IsActive && _loaded)
+    {
+        <div class="startbar"><button class="button big" type="button" data-play-track @onclick="StartAsync">Start</button></div>
+    }
 }
 
 @code {
     private Timer? _timer;
     private bool _restored;
+    private bool _hasChosen;
     private string? _title;
     private ActivityType _type;
     private string? _error;
@@ -189,6 +268,7 @@
     private IReadOnlyList<IntervalPlan> _plans = [];
     private IntervalPlan? _plan;
     private IReadOnlyList<SavedRoute> _routes = [];
+    private IReadOnlyList<Shoe> _shoes = [];
     private FollowedRoute? _route;
     private PaceGuess _paces = PaceGuess.Default;
     private ShownLayout? _layout;
@@ -196,12 +276,25 @@
     // Niet onthouden: wie dat vergeet, zou een volgende loop ongemerkt niet opnemen.
     private bool _record = true;
     private bool _screenOff;
+    private AppSettings _settings = new();
+    private bool _hasVoice;
+    private Guid? _shoeId;
+
+    /// <summary>De geplande loop die de loper gaat doen.</summary>
+    private PlannedRun? _planned;
+
+    /// <summary>De geplande loop die nu aan de beurt is.</summary>
+    private PlannedRun? _suggestion;
 
     [SupplyParameterFromQuery(Name = "schema")] public Guid? PlanId { get; set; }
 
     [SupplyParameterFromQuery(Name = "route")] public Guid? RouteId { get; set; }
 
-    private string DefaultTitle => Session.Intervals?.Plan.Name ?? Session.Route?.Name ?? _type.Name();
+    [SupplyParameterFromQuery(Name = "gepland")] public Guid? PlannedId { get; set; }
+
+    private string Heading => WithoutGps ? "Intervalschema" : "Loop opnemen";
+
+    private string DefaultTitle => _planned?.Name ?? Session.Intervals?.Plan.Name ?? Session.Route?.Name ?? _type.Name();
 
     private bool WithoutGps => Session.IsActive ? Session.ScheduleOnly : _plan is not null && !_record;
 
@@ -209,6 +302,43 @@
     private bool IsOutOfStep => Session is { Group: not null, Recorder.State: RecorderState.Paused, IsDone: false };
 
     private double Distance => Session.Recorder?.DistanceMeters ?? 0;
+
+    private string AveragePace => Dutch.Pace(Distance < 100 ? null : Paces.PerKilometer(Distance, Session.ActiveTime));
+
+    private string HelpSummary => string.Join(", ", new[]
+    {
+        _hasVoice && !_settings.MuteKilometers ? "stem" : null,
+        _settings.KeepClockRunning ? null : "automatische pauze",
+    }.OfType<string>().DefaultIfEmpty("alles uit"));
+
+    /// <summary>Een groot cijfer met de eenheid er klein achter.</summary>
+    private static RenderFragment<(string Label, string Value, string? Role)> Figure => figure =>
+        @<div>
+            <dt>@figure.Label</dt>
+            <dd><span role="@figure.Role">@figure.Value.Split(' ')[0]</span>@if (figure.Value.IndexOf(' ', StringComparison.Ordinal) is > 0 and var unit)
+            {<small>@figure.Value[unit..]</small>}</dd>
+        </div>;
+
+    private RenderFragment Notices =>
+        @<text>
+            @if (Session.Problem is { } problem)
+            {
+                <p class="message error" role="alert">@problem</p>
+            }
+            @if (Session.MayScreenTurnOff)
+            {
+                <p class="message error" role="alert">Je scherm kan vanzelf uitgaan. Dan @(Session.ScheduleOnly ? "klinkt het fluitje te laat" : "stopt de GPS"). Tik er af en toe op.</p>
+            }
+            @if (Session is { IsMuted: true, ScreenOff: true, Group: not null })
+            {
+                <p class="message error" role="alert">Het fluitje staat stil. Het schema loopt door.</p>
+                <p><button class="button" type="button" data-play-track @onclick="Session.ResumeTrackAsync">Geluid weer aan</button></p>
+            }
+            else if (Session.IsMuted)
+            {
+                <p class="message error" role="alert">Je browser houdt het fluitje tegen. @(Session.ScreenOff ? "Houd Pauze ingedrukt en tik daarna op Verder." : "Tik ergens op het scherm om het geluid weer aan te zetten.")</p>
+            }
+        </text>;
 
     private RenderFragment KeepOpen =>
         @<p class="muted small">
@@ -226,20 +356,30 @@
             }
         </p>;
 
-    private RenderFragment RouteOnMap(FollowedRoute route) =>
-        @<section class="stack" aria-label="Route volgen">
-            @if (route.Follower.IsOffRoute)
+    private RenderFragment OnMap(FollowedRoute? route) =>
+        @<text>
+            @if (route is { Follower.IsOffRoute: true })
             {
-                <p class="message error"><span role="alert">Je bent van de route af.</span> Afstand tot de route: @Dutch.Meters(route.Follower.OffsetMeters!.Value).</p>
+                <p class="message error"><span role="alert">Je bent van de route af.</span> Afstand: @Dutch.Meters(route.Follower.OffsetMeters!.Value).</p>
             }
-            <LiveMap @key="route.Id" Label="@($"Kaart van {route.Name}")" Route="route.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position" Blocks="LayOut(route.Follower)?.Stretches" WeatherAt="route.Follower.Route.Points[0]">
-                @route.Name: nog <strong>@Dutch.Kilometers(route.Follower.LeftMeters)</strong>
-            </LiveMap>
-            @if (_layout is { Layout: { } layout })
-            {
-                <IntervalLegend Layout="layout" Paces="_paces" RouteMeters="route.Follower.Route.DistanceMeters" />
-            }
-        </section>;
+            <LiveMap @key="@(route?.Id ?? Guid.Empty)" Label="@(route is null ? "Kaart van je loop" : $"Kaart van {route.Name}")" Route="route?.Follower.Route" Trail="Session.Recorder?.Points" Position="Session.Position" Blocks="@(route is null ? null : LayOut(route.Follower)?.Stretches)" WeatherAt="route?.Follower.Route.Points[0]" ChildContent="MapNote(route)" />
+        </text>;
+
+    private RenderFragment? MapNote(FollowedRoute? route) =>
+        route is not null ? @<text>@route.Name: nog <strong>@Dutch.Kilometers(route.Follower.LeftMeters)</strong></text>
+        : Session is { IsRunning: true, Position: null } ? @<text>GPS zoekt waar je bent…</text>
+        : Session.GoalMeters is { } goal ? @<text>@if (Distance < goal)
+        {@:nog <strong>@Dutch.Kilometers(goal - Distance)</strong>
+        }
+        else
+        {@:@Dutch.Kilometers(goal, 1) gehaald
+        }</text>
+        : null;
+
+    private RenderFragment? Legend =>
+        (Session.IsActive ? Session.Route : _route) is { } route && !WithoutGps && _layout is { Layout: { } layout }
+            ? @<IntervalLegend Layout="layout" Paces="_paces" RouteMeters="route.Follower.Route.DistanceMeters" />
+            : null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -247,12 +387,19 @@
         _timer = new Timer(_ => Refresh(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         _restored = await Session.RestoreAsync();
         _type = Session.Intervals is null ? ActivityType.Easy : ActivityType.Interval;
+        _settings = await Data.GetSettingsAsync();
+        _shoes = await Data.GetShoesAsync();
         _plans = await Data.GetPlansAsync();
-        await SelectPlanAsync(PlanId);
         _paces = await Data.GetPacesAsync();
         _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
-        _route = RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
+        if (!Session.IsActive)
+        {
+            await ChooseFromAddressAsync();
+        }
+
         _loaded = true;
+        StateHasChanged();
+        _hasVoice = await Device.PrepareVoiceAsync();
     }
 
     public async ValueTask DisposeAsync()
@@ -295,6 +442,61 @@
         return _layout.Layout;
     }
 
+    private string When(PlannedRun run)
+    {
+        var day = DateOnly.FromDateTime(run.StartsAt.DateTime);
+        return $"Gepland voor {Dutch.DaysAway(day, Data.Today)}, {Dutch.Time(run.StartsAt)}{(run.Meters is { } meters ? $" · {Dutch.Kilometers(meters, 1)}" : "")}";
+    }
+
+    /// <summary>Zet klaar wat er in het adres staat: een geplande loop, of een route en een schema.</summary>
+    private async Task ChooseFromAddressAsync()
+    {
+        _hasChosen = true;
+        var planned = await Data.GetPlannedRunsAsync();
+        _suggestion = PlannedRun.Match(planned, Time.GetUtcNow());
+        if (planned.FirstOrDefault(r => r.Id == PlannedId) is { } chosen)
+        {
+            await ChoosePlannedAsync(chosen);
+        }
+        else
+        {
+            _route = RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
+            await SelectPlanAsync(PlanId);
+        }
+    }
+
+    private async Task ChoosePlannedAsync(PlannedRun run)
+    {
+        _planned = run;
+        if (run.Plan is not null)
+        {
+            _plans = [run.Plan, .. await Data.GetPlansAsync()];
+        }
+
+        _route = run.RouteId is { } id ? await Session.LoadRouteAsync(id) : null;
+        await SelectPlanAsync(run.FindPlan(_plans)?.Id);
+    }
+
+    private async Task DropPlannedAsync()
+    {
+        (_planned, _suggestion, _route) = (null, null, null);
+        _plans = await Data.GetPlansAsync();
+        await SelectPlanAsync(null);
+    }
+
+    private async Task ChangeAsync(Func<AppSettings, AppSettings> change)
+    {
+        try
+        {
+            _error = null;
+            _settings = await Data.UpdateSettingsAsync(change);
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+
     private async Task ChooseRouteAsync(ChangeEventArgs e) =>
         _route = Guid.TryParse(e.Value as string, out var id) ? await Session.LoadRouteAsync(id) : null;
 
@@ -318,7 +520,7 @@
     private async Task StartAsync()
     {
         _type = _plan is null ? ActivityType.Easy : ActivityType.Interval;
-        await Session.StartAsync(_plan, scheduleOnly: !_record, _route);
+        await Session.StartAsync(new RunStart(_plan, ScheduleOnly: !_record, _route, AutoPause: !_settings.KeepClockRunning, _planned?.Meters, _planned?.Id));
 
         // De keuzes maken plaats voor de klok; die staat bovenaan.
         await _heading.FocusAsync();
@@ -331,7 +533,7 @@
         try
         {
             var title = string.IsNullOrWhiteSpace(_title) ? DefaultTitle : _title.Trim();
-            if (await Session.FinishAsync(title, _type) is { } activity)
+            if (await Session.FinishAsync(title, _type, _shoeId) is { } activity)
             {
                 Navigation.NavigateTo($"activiteiten/{activity.Id}");
                 return;
@@ -376,6 +578,13 @@
         {
             await Session.DiscardAsync();
             (_restored, _error) = (false, null);
+
+            if (!_hasChosen)
+            {
+                // De pagina begon met een loop die al bezig was.
+                await ChooseFromAddressAsync();
+                return;
+            }
 
             // Opnieuw laden: de voortgang van de vorige poging hoort niet bij een nieuwe start.
             _route = _route is { } route ? await Session.LoadRouteAsync(route.Id) : null;

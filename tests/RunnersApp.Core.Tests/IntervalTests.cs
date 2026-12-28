@@ -173,6 +173,49 @@ public class IntervalTests
     }
 
     [Fact]
+    public void Every_block_keeps_its_result()
+    {
+        var progress = new IntervalProgress(Plan);
+        progress.Advance(Seconds(600.5), 1_602);
+        progress.Advance(Seconds(660.2), 1_822);
+
+        // Het herstel is pas net begonnen en telt nog niet mee.
+        Assert.Equal(2, progress.Results(Seconds(662), 1_825).Count);
+
+        progress.Skip(Seconds(690), 1_880);
+        var results = progress.Results(Seconds(720), 2_000);
+
+        Assert.Equal([BlockKind.WarmUp, BlockKind.Fast, BlockKind.Recovery, BlockKind.Fast], results.Select(r => r.Kind));
+        Assert.Equal([600, 60, 30, 30], results.Select(r => r.Duration.TotalSeconds));
+        Assert.Equal([1_602, 220, 58, 120], results.Select(r => r.Meters));
+        Assert.Equal(Seconds(270), results[1].Target);
+        Assert.Equal(272.7, results[1].Pace!.Value.TotalSeconds, 0.1);
+        Assert.Null(results[0].Target);
+
+        // Na een herstart gaat het verder waar het was.
+        Assert.Equal(results, new IntervalProgress(progress.State).Results(Seconds(720), 2_000));
+    }
+
+    [Fact]
+    public void Blocks_on_distance_get_their_own_length_as_result()
+    {
+        var progress = new IntervalProgress(Track400);
+        progress.Advance(Seconds(101), 404);
+
+        var result = Assert.Single(progress.State.Results!);
+        Assert.Equal((400, Seconds(101)), (result.Meters, result.Duration));
+    }
+
+    [Fact]
+    public void Examples_are_usable_schedules()
+    {
+        Assert.All(PlanTemplate.All, t => Assert.True(t.Plan.IsValid, t.Key));
+        Assert.Equal(PlanTemplate.All.Count, PlanTemplate.All.Select(t => t.Key).Distinct().Count());
+        Assert.Equal("400", PlanTemplate.Find("400")!.Key);
+        Assert.Null(PlanTemplate.Find("bestaat niet"));
+    }
+
+    [Fact]
     public void Skipping_starts_the_next_block_now()
     {
         var progress = new IntervalProgress(Track400 with { Repeats = 1 });

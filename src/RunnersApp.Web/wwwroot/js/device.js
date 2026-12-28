@@ -1,6 +1,4 @@
 let watchId = null;
-let stayAwake = false;
-let wakeLock = null;
 let audio = null;
 
 async function toPng(svg) {
@@ -75,6 +73,63 @@ export async function released() {
   }
 }
 
+// Een knop om ingedrukt te houden (HoldButton.razor): een mouw of een regendruppel zet zo de loop niet stil. Een klik
+// zonder vinger of muis, van een toetsenbord of een voorleesprogramma, telt wel meteen.
+const holdTime = 700;
+let holding = null;
+let swallowUntil = 0;
+
+function stopHolding() {
+  if (holding) {
+    clearTimeout(holding.timer);
+    holding.button.classList.remove('holding');
+    holding = null;
+  }
+}
+
+document.addEventListener('pointerdown', event => {
+  stopHolding();
+  if (event.isPrimary) {
+    // Een nieuwe tik; de klik van het ingedrukt houden is er dan al geweest, of die komt niet meer.
+    swallowUntil = 0;
+  }
+
+  const button = event.target.closest?.('[data-hold]');
+  if (button && event.button === 0) {
+    button.classList.remove('refused');
+    button.classList.add('holding');
+    holding = {
+      button,
+      timer: setTimeout(() => {
+        stopHolding();
+        // Loslaten geeft straks nog een klik, misschien op de knop die er dan voor in de plaats staat.
+        swallowUntil = Infinity;
+        navigator.vibrate?.(60);
+        button.click();
+      }, holdTime)
+    };
+  }
+}, true);
+
+for (const name of ['pointerup', 'pointercancel']) {
+  document.addEventListener(name, () => {
+    holding?.button.classList.add('refused');
+    stopHolding();
+    if (swallowUntil === Infinity) {
+      swallowUntil = performance.now() + 100;
+    }
+  }, true);
+}
+
+document.addEventListener('click', event => {
+  if (event.isTrusted && event.detail > 0 && (performance.now() < swallowUntil || event.target.closest?.('[data-hold]'))) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+}, true);
+
+document.addEventListener('contextmenu', event => event.target.closest?.('[data-hold]') && event.preventDefault());
+
 export const focusFirstProblem = () => document.querySelector('[aria-invalid=true]')?.focus();
 
 export const download = (fileName, type, content) => save(new Blob([content], { type }), fileName);
@@ -108,16 +163,43 @@ export async function takeShared() {
   return { text, files };
 }
 
+// Het scherm aanhouden. De luisteraar hoort het als dat niet (meer) lukt: niet elke browser kan het, en bij een bijna
+// lege batterij laat de telefoon het scherm los.
+let screenListener = null;
+let wakeLock = null;
+let askAgain = 0;
+
 async function holdScreen() {
-  if (stayAwake && document.visibilityState === 'visible') {
-    // Lukt dit niet, dan loopt de opname gewoon door; niet elke browser ondersteunt dit.
-    wakeLock = await navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+  clearTimeout(askAgain);
+  if (!screenListener || wakeLock || document.visibilityState !== 'visible') {
+    return;
   }
+
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null);
+  if (!screenListener || wakeLock) {
+    await lock?.release();
+    return;
+  }
+
+  if (!lock) {
+    screenListener.invokeMethodAsync('OnScreenHeld', false);
+    askAgain = setTimeout(holdScreen, 10_000);
+    return;
+  }
+
+  wakeLock = lock;
+  lock.addEventListener('release', () => {
+    if (wakeLock === lock) {
+      wakeLock = null;
+      // Naar een andere app gaan hoort erbij; terug in beeld vraagt de app het opnieuw.
+      holdScreen();
+    }
+  });
+  screenListener.invokeMethodAsync('OnScreenHeld', true);
 }
 
-export async function keepAwake() {
-  stayAwake = true;
-  // De browser laat het scherm los zodra de app naar de achtergrond gaat; vraag het daarna opnieuw.
+export async function keepAwake(listener) {
+  screenListener = listener;
   document.addEventListener('visibilitychange', holdScreen);
   await holdScreen();
 }
@@ -133,6 +215,12 @@ export const getPosition = () => new Promise(resolve => {
   }
 });
 
+// Niet elke browser telt het moment van de meting in milliseconden sinds 1970. Dan is het nu, anders ging de meting verloren.
+function plausible(timestamp) {
+  const now = Date.now();
+  return Math.abs(timestamp - now) < 86_400_000 ? timestamp : now;
+}
+
 export async function watchPosition(listener) {
   await stopWatching();
   if (!navigator.geolocation) {
@@ -142,10 +230,10 @@ export async function watchPosition(listener) {
 
   watchId = navigator.geolocation.watchPosition(
     ({ coords, timestamp }) => listener.invokeMethodAsync(
-      'OnPosition', coords.latitude, coords.longitude, coords.accuracy, coords.altitude, timestamp),
+      'OnPosition', coords.latitude, coords.longitude, coords.accuracy, coords.altitude, coords.speed, plausible(timestamp)),
     error => listener.invokeMethodAsync('OnPositionError', error.code),
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 });
-  await keepAwake();
+  await keepAwake(listener);
 }
 
 export async function stopWatching() {
@@ -154,15 +242,69 @@ export async function stopWatching() {
     watchId = null;
   }
 
-  stayAwake = false;
+  screenListener = null;
+  clearTimeout(askAgain);
   document.removeEventListener('visibilitychange', holdScreen);
-  await wakeLock?.release();
+  const lock = wakeLock;
   wakeLock = null;
+  await lock?.release();
+}
+
+// De stem die elke kilometer noemt. Alleen een stem van het apparaat zelf: andere sturen de tekst naar een dienst.
+let voice = null;
+
+function findVoice() {
+  const dutch = speechSynthesis.getVoices().filter(v => v.localService && /^nl([-_]|$)/i.test(v.lang));
+  voice = dutch.find(v => /nl$/i.test(v.lang)) ?? dutch[0] ?? null;
+}
+
+// Safari laat een stem pas praten als hij dat al eens vanuit een tik deed.
+function unlockVoice(event) {
+  if (event.target.closest?.('[data-play-track]')) {
+    const silence = new SpeechSynthesisUtterance(' ');
+    silence.volume = 0;
+    speechSynthesis.speak(silence);
+  }
+}
+
+export async function prepareVoice() {
+  if (!window.speechSynthesis) {
+    return false;
+  }
+
+  findVoice();
+  if (!voice) {
+    // Sommige browsers zoeken de stemmen pas als iemand ernaar vraagt.
+    await new Promise(resolve => {
+      speechSynthesis.onvoiceschanged = resolve;
+      setTimeout(resolve, 1_500);
+    });
+    findVoice();
+  }
+
+  if (voice) {
+    document.addEventListener('click', unlockVoice, true);
+  }
+
+  return voice !== null;
+}
+
+export function say(text) {
+  if (voice) {
+    const words = new SpeechSynthesisUtterance(text);
+    words.voice = voice;
+    words.lang = voice.lang;
+    speechSynthesis.speak(words);
+  }
 }
 
 // Rechtstreeks in de tik, niet via .NET: vooral Safari staat geluid alleen op dat moment toe. Elke tik,
 // want na een telefoontje zet de telefoon het geluid stil.
 function unlockAudio() {
+  if (!window.AudioContext) {
+    return;
+  }
+
   audio ??= new AudioContext();
   if (audio.state !== 'running') {
     audio.resume().catch(() => { });

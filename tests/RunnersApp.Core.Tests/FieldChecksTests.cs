@@ -110,6 +110,24 @@ public class FieldChecksTests
     [InlineData("1:00", "van 50 tot 50.000")]
     public void Block_meters_have_limits(string text, string? problem) => Expect(problem, FieldChecks.BlockMeters(text));
 
+    [Theory]
+    [InlineData("20", null)]
+    [InlineData("0,5", "van 1 tot 300")]
+    [InlineData("301", "van 1 tot 300")]
+    [InlineData("veel", "van 1 tot 300")]
+    [InlineData("", "van 1 tot 300")]
+    public void Kilometers_have_limits(string text, string? problem) => Expect(problem, FieldChecks.Kilometers(text, 1_000, 300_000));
+
+    [Theory]
+    [InlineData("19:00", true)]
+    [InlineData("07:30:00", true)]
+    [InlineData("25:00", false)]
+    [InlineData("", false)]
+    public void Time_of_day(string text, bool isTime) => Assert.Equal(isTime, FieldChecks.TryParseTime(text, out _));
+
+    [Fact]
+    public void Empty_goal_is_allowed() => Assert.Null(FieldChecks.Kilometers(" ", 1_000, 300_000, mayBeEmpty: true));
+
     [Fact]
     public void Counts_in_words()
     {

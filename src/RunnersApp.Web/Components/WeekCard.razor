@@ -1,0 +1,84 @@
+@* Deze week: hoe ver, vergeleken met vorige week, en hoeveel er nog moet voor het weekdoel. *@
+@inject RunnersData Data
+
+@if (_week is { } week)
+{
+    <section class="card stack">
+        <h2>Deze week</h2>
+        <p class="hero"><strong>@Dutch.Kilometers(week.Current.DistanceMeters, 1)</strong>@(week.GoalMeters is { } goal ? $" van {Kilometers(goal)}" : "")</p>
+        @if (week is { Progress: { } part, LeftMeters: { } left })
+        {
+            <progress value="@part.ToString("0.###", CultureInfo.InvariantCulture)" max="1" aria-label="Weekdoel"></progress>
+            <p>@(left > 0 ? $"Nog {Dutch.Kilometers(Math.Ceiling(left / 100) * 100, 1)} tot je weekdoel." : "Je weekdoel is gehaald.")</p>
+        }
+        <p class="muted small">@Compare(week)</p>
+        <dl class="tiles three">
+            <div><dt>Tijd</dt><dd>@Dutch.Duration(week.Current.Duration)</dd></div>
+            <div><dt>Loopjes</dt><dd>@week.Current.Count</dd></div>
+            <div><dt>Weken op rij</dt><dd>@_streak</dd></div>
+        </dl>
+        @if (_isEditing)
+        {
+            <CheckedForm Submitted="SaveAsync">
+                <TextField Label="Kilometers per week" @bind-Value="_goal" Check="t => FieldChecks.Kilometers(t, WeekOverview.MinGoalMeters, WeekOverview.MaxGoalMeters, mayBeEmpty: true)" Keyboard="decimal" Inline placeholder="geen" />
+                @if (_error is not null)
+                {
+                    <p class="message error" role="alert">@_error</p>
+                }
+                <div class="row">
+                    <button class="button" type="submit">Doel bewaren</button>
+                    <button class="button quiet" type="button" @onclick="() => _isEditing = false">Annuleren</button>
+                </div>
+            </CheckedForm>
+        }
+        else
+        {
+            <div class="row"><button class="button quiet" type="button" @onclick="Edit">@(week.GoalMeters is null ? "Weekdoel kiezen" : "Weekdoel aanpassen")</button></div>
+        }
+    </section>
+}
+
+@code {
+    private WeekOverview? _week;
+    private int _streak;
+    private bool _isEditing;
+    private string? _goal;
+    private string? _error;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Activity> Activities { get; set; } = [];
+
+    /// <summary>Het weekdoel in meters dat al gekozen was.</summary>
+    [Parameter, EditorRequired] public double? Goal { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _streak = Statistics.WeekStreak(Activities, Data.Today);
+        Show(Goal);
+    }
+
+    private void Show(double? goal) => _week = WeekOverview.For(Activities, Data.Today, goal);
+
+    private static string Compare(WeekOverview week) =>
+        week.Previous.Count == 0 ? "Vorige week liep je niet."
+        : week.PreviousSoFar.Count == 0 || week.PreviousSoFar == week.Previous ? $"Vorige week liep je {Dutch.Kilometers(week.Previous.DistanceMeters, 1)}."
+        : $"Vorige week stond je op deze dag op {Dutch.Kilometers(week.PreviousSoFar.DistanceMeters, 1)}. De hele week werd het {Dutch.Kilometers(week.Previous.DistanceMeters, 1)}.";
+
+    private static string Kilometers(double meters) => Dutch.Kilometers(meters, meters % 1000 == 0 ? 0 : 1);
+
+    private void Edit() => (_goal, _error, _isEditing) = (_week!.GoalMeters is { } goal ? Dutch.Number(goal / 1000, goal % 1000 == 0 ? 0 : 1) : null, null, true);
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            double? goal = Dutch.TryParseNumber(_goal, out var kilometers) ? kilometers * 1000 : null;
+            await Data.UpdateSettingsAsync(s => s with { WeekGoalMeters = goal });
+            Show(goal);
+            _isEditing = false;
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
+        }
+    }
+}

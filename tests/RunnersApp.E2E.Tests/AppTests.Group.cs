@@ -31,7 +31,7 @@ public sealed partial class AppTests
         // Starten kan altijd meteen, hoe lang de keuzes en de kaart ook zijn.
         await Expect(Button("Start")).ToBeInViewportAsync(new() { Ratio = 1 });
         await ClickAsync("Start");
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeInViewportAsync();
+        await Expect(Block("Tempo")).ToBeInViewportAsync();
         await UnfoldAsync("Samen lopen met een groep");
 
         // Wie het deelmenu sluit zonder te delen, loopt gewoon alleen verder.
@@ -39,11 +39,11 @@ public sealed partial class AppTests
         await ClickAsync("Groep uitnodigen");
         await _page.WaitForFunctionAsync("() => window.shared");
         await Expect(Button("Groep uitnodigen")).ToBeVisibleAsync();
-        await Expect(Button("Pauze")).ToBeVisibleAsync();
+        await Expect(Button("Pauze ingedrukt houden")).ToBeVisibleAsync();
         await _page.EvaluateAsync("window.closeShareMenu = false; window.shared = null");
         await ClickAsync("Groep uitnodigen");
         await Expect(Block("Groepsloop")).ToBeVisibleAsync();
-        await Expect(Button("Pauze")).ToHaveCountAsync(0);
+        await Expect(Button("Pauze ingedrukt houden")).ToHaveCountAsync(0);
         await Expect(Button("Stoppen")).ToBeVisibleAsync();
         var (_, link) = await SharedAsync();
         Assert.StartsWith(site.Url + "meedoen#", link, StringComparison.Ordinal);

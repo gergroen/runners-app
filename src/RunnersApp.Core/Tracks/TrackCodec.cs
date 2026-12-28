@@ -4,7 +4,7 @@ namespace RunnersApp.Core.Tracks;
 
 /// <summary>
 /// Compacte tekstvorm van een spoor: verschillen tussen punten als getallen van variabele lengte,
-/// zoals Googles polyline maar met hoogte, tijd en segmenten. Ongeveer 10 tekens per punt.
+/// zoals Googles polyline maar met hoogte, tijd, hartslag en segmenten. Ongeveer 10 tekens per punt.
 /// </summary>
 public static class TrackCodec
 {
@@ -12,6 +12,7 @@ public static class TrackCodec
     private const long ElevationFlag = 1;
     private const long TimeFlag = 2;
     private const long CoarseFlag = 4;
+    private const long HeartRateFlag = 8;
 
     /// <param name="track">Het spoor.</param>
     /// <param name="locationOnly">Alleen de lijn, op ongeveer een meter nauwkeurig: voor delen.</param>
@@ -20,10 +21,11 @@ public static class TrackCodec
         var points = track.Points;
         var elevation = track.HasElevation && !locationOnly;
         var time = track.HasTime && !locationOnly;
+        var heartRate = track.HasHeartRate && !locationOnly;
         var precision = locationOnly ? 1e5 : 1e6;
         var output = new StringBuilder(points.Count * 10);
 
-        Write(output, (elevation ? ElevationFlag : 0) | (time ? TimeFlag : 0) | (locationOnly ? CoarseFlag : 0));
+        Write(output, (elevation ? ElevationFlag : 0) | (time ? TimeFlag : 0) | (locationOnly ? CoarseFlag : 0) | (heartRate ? HeartRateFlag : 0));
         Write(output, points.Count);
 
         int[] segments = [.. Enumerable.Range(0, points.Count).Where(i => points[i].StartsSegment)];
@@ -33,7 +35,7 @@ public static class TrackCodec
             Write(output, index);
         }
 
-        long lastLatitude = 0, lastLongitude = 0, lastElevation = 0, lastTime = 0;
+        long lastLatitude = 0, lastLongitude = 0, lastElevation = 0, lastTime = 0, lastHeartRate = 0;
         foreach (var point in points)
         {
             WriteDelta(output, (long)Math.Round(point.Latitude * precision), ref lastLatitude);
@@ -47,6 +49,12 @@ public static class TrackCodec
             {
                 WriteDelta(output, point.Time!.Value.ToUnixTimeMilliseconds(), ref lastTime);
             }
+
+            if (heartRate)
+            {
+                // Een horloge slaat soms een meting over; 0 is geen hartslag en betekent dus onbekend.
+                WriteDelta(output, point.HeartRate ?? 0, ref lastHeartRate);
+            }
         }
 
         return output.ToString();
@@ -59,7 +67,7 @@ public static class TrackCodec
         var flags = Read(text, ref position);
         var count = Read(text, ref position);
         var segmentCount = Read(text, ref position);
-        if (flags is < 0 or > 7 || count is < 0 or > MaxPoints || segmentCount < 0 || segmentCount > count)
+        if (flags is < 0 or > 15 || count is < 0 or > MaxPoints || segmentCount < 0 || segmentCount > count)
         {
             throw new FormatException("Ongeldig spoor.");
         }
@@ -72,7 +80,7 @@ public static class TrackCodec
 
         var precision = (flags & CoarseFlag) != 0 ? 1e5 : 1e6;
         var points = new List<TrackPoint>();
-        long latitude = 0, longitude = 0, elevation = 0, time = 0;
+        long latitude = 0, longitude = 0, elevation = 0, time = 0, heartRate = 0;
         for (var i = 0; i < count; i++)
         {
             latitude += Read(text, ref position);
@@ -92,12 +100,22 @@ public static class TrackCodec
                 time += Read(text, ref position);
             }
 
+            if ((flags & HeartRateFlag) != 0)
+            {
+                heartRate += Read(text, ref position);
+                if (heartRate is < 0 or > Activities.HeartRate.Highest)
+                {
+                    throw new FormatException("Ongeldige hartslag.");
+                }
+            }
+
             points.Add(new TrackPoint(
                 latitude / precision,
                 longitude / precision,
                 (flags & ElevationFlag) != 0 ? elevation / 10d : null,
                 (flags & TimeFlag) != 0 ? ToTime(time) : null,
-                segments.Contains(i)));
+                segments.Contains(i),
+                heartRate > 0 ? (int)heartRate : null));
         }
 
         return new Track(points);

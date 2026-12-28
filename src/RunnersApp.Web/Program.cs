@@ -17,6 +17,7 @@ builder.Services.AddSingleton<RunnersData>();
 builder.Services.AddSingleton<OfflineMaps>();
 builder.Services.AddSingleton<LocalWeather>();
 builder.Services.AddSingleton<Device>();
+builder.Services.AddSingleton<BackupFile>();
 builder.Services.AddSingleton<SiteClock>();
 builder.Services.AddSingleton<RecordingSession>();
 

@@ -209,7 +209,7 @@
                 if (item.StartedAt is not null)
                 {
                     var activity = ActivityFactory.FromWorkout(item.Workout, track, name, TimeZoneInfo.Local);
-                    await Data.SaveActivityAsync(activity, activity.HasTrack ? track : null);
+                    await Data.AddActivityAsync(activity, activity.HasTrack ? track : null);
                     target = selected.Count == 1 ? $"activiteiten/{activity.Id}" : "activiteiten";
                 }
                 else if (track is not null)

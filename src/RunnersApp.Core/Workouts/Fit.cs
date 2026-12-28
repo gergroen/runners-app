@@ -99,7 +99,7 @@ public static class Fit
             startsSegment |= sample.AfterPause && points.Count > 0;
             if (sample.Position is var (latitude, longitude))
             {
-                points.Add(new TrackPoint(latitude, longitude, sample.Elevation, sample.Time, startsSegment));
+                points.Add(new TrackPoint(latitude, longitude, sample.Elevation, sample.Time, startsSegment, HeartRate.Beat(sample.HeartRate)));
                 startsSegment = false;
             }
         }

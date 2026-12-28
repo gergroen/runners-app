@@ -117,6 +117,31 @@ public class TrackTests
     }
 
     [Fact]
+    public void Profile_shows_pace_height_and_heart_rate_along_the_way()
+    {
+        // Twee kilometer: eerst 5:00 per kilometer op 0 meter, dan 4:00 op 10 meter hoogte.
+        var points = TestTracks.Straight(1_000, 300).Select(p => p with { HeartRate = 140 }).ToList();
+        points.AddRange(TestTracks.Straight(1_000, 240, start: points[^1].Time, fromMeters: 1_000).Skip(1).Select(p => p with { Elevation = 10, HeartRate = 160 }));
+
+        var profile = new Track(points).Profile(40);
+
+        Assert.Equal(40, profile.Count);
+        Assert.Equal((0, 50), (profile[0].FromMeters, Math.Round(profile[0].ToMeters)));
+        Assert.Equal((300, 0d, 140), (Math.Round(profile[5].Pace!.Value.TotalSeconds), profile[5].Elevation, profile[5].HeartRate));
+        Assert.Equal((240, 10d, 160), (Math.Round(profile[35].Pace!.Value.TotalSeconds), profile[35].Elevation, profile[35].HeartRate));
+    }
+
+    [Fact]
+    public void Profile_leaves_out_what_was_not_measured()
+    {
+        var bare = new Track(TestTracks.Straight(1_000, 300).Select(p => new TrackPoint(p.Latitude, p.Longitude)));
+
+        Assert.All(bare.Profile(10), s => Assert.Equal((null, null, null), (s.Pace, s.Elevation, s.HeartRate)));
+        Assert.Empty(new Track(TestTracks.Straight(50, 300)).Profile(10));
+        Assert.Empty(new Track([]).Profile(10));
+    }
+
+    [Fact]
     public void Simplify_keeps_the_shape_and_drops_straight_points()
     {
         var points = TestTracks.Straight(1_000, 300);

@@ -34,6 +34,7 @@ public class WorkoutFileTests
             Assert.Equal(pair.Second.Elevation!.Value, pair.First.Elevation!.Value, 0.11);
             Assert.Equal(pair.Second.Time, pair.First.Time);
         });
+        Assert.Equal(Enumerable.Range(0, points.Count).Select(i => (int?)(140 + (i % 21))), track.Points.Select(p => p.HeartRate));
     }
 
     [Fact]
@@ -136,6 +137,7 @@ public class WorkoutFileTests
         Assert.Equal(Sport.Running, workout.Sport);
         Assert.Equal(new HeartRate(150, 160), workout.HeartRate);
         Assert.Equal([false, false, true, false], track.Points.Select(p => p.StartsSegment));
+        Assert.Equal([140, 160, null, null], track.Points.Select(p => p.HeartRate));
         Assert.Equal(222, track.DistanceMeters, 1.0);
     }
 
@@ -235,6 +237,7 @@ public class WorkoutFileTests
         var workout = Assert.Single(await ReadAsync("Rondje.gpx", Encoding.UTF8.GetBytes(Xml))).Workout!;
 
         Assert.Equal((Sport.Running, "Rondje", new HeartRate(125, 130)), (workout.Sport, workout.Name, workout.HeartRate));
+        Assert.Equal([120, 130], (await workout.LoadTrackAsync())!.Points.Select(p => p.HeartRate));
     }
 
     [Fact]

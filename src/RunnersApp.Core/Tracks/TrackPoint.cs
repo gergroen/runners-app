@@ -5,12 +5,14 @@ namespace RunnersApp.Core.Tracks;
 /// <param name="Elevation">Hoogte in meters.</param>
 /// <param name="Time">Tijdstip van de meting.</param>
 /// <param name="StartsSegment">Begin van een nieuw stuk: de sprong hiernaartoe telt niet als afstand.</param>
+/// <param name="HeartRate">Hartslag in slagen per minuut, als een horloge die mat.</param>
 public readonly record struct TrackPoint(
     double Latitude,
     double Longitude,
     double? Elevation = null,
     DateTimeOffset? Time = null,
-    bool StartsSegment = false);
+    bool StartsSegment = false,
+    int? HeartRate = null);
 
 public static class Geo
 {

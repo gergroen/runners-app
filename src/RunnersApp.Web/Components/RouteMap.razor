@@ -9,10 +9,12 @@
             <svg class="map" viewBox="0 0 @N(_view.Width) @N(_view.Height)" role="img" aria-label="@Label">
                 @if (_tiles)
                 {
-                    foreach (var tile in _view.Tiles().Where(t => !_missing.Contains(t)))
-                    {
-                        <image @key="tile" href="@Pdok.MapUrl(tile, aerial: false)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" @onerror="() => _missing.Add(tile)" />
-                    }
+                    <MapGround>
+                        @foreach (var tile in _view.Tiles().Where(t => !_missing.Contains(t)))
+                        {
+                            <image @key="tile" href="@Pdok.MapUrl(tile, aerial: false)" x="@N(tile.Left)" y="@N(tile.Top)" width="@MapView.TileSize" height="@MapView.TileSize" @onerror="() => _missing.Add(tile)" />
+                        }
+                    </MapGround>
                 }
                 <path class="casing" d="@_path" />
                 <path class="line" d="@_path" />

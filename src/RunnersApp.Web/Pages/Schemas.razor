@@ -1,0 +1,61 @@
+@page "/schemas"
+@inject RunnersData Data
+
+<PageTitle>Intervalschema's – Runners App</PageTitle>
+
+<div class="page">
+    <h1 tabindex="-1">Intervalschema's</h1>
+    <p>Tijdens het lopen hoor je een fluitje bij elk nieuw blok. Je hoeft dus niet op je telefoon te kijken.</p>
+    <div class="row">
+        <a class="button" href="schemas/nieuw">Nieuw schema</a>
+        <a class="button quiet" href="trainingsplan">Trainingsplan voor weken</a>
+    </div>
+    @if (_plans is { Count: > 0 })
+    {
+        <section class="stack">
+            <h2>Jouw schema's</h2>
+            <ul class="list">
+                @foreach (var plan in _plans)
+                {
+                    <li class="card stack" @key="plan.Id">
+                        <h3>@plan.Name</h3>
+                        <p class="muted small">@Describe(plan)</p>
+                        <div class="row">
+                            <a class="button" href="opnemen?schema=@plan.Id" aria-label="@plan.Name lopen">Lopen</a>
+                            <a class="button quiet" href="schemas/@plan.Id" aria-label="@plan.Name aanpassen">Aanpassen</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    @if (_plans is not null)
+    {
+        <section class="stack">
+            <h2>Voorbeelden</h2>
+            <p class="muted small">Kies er een, pas aan wat je wilt en bewaar het als je eigen schema.</p>
+            <ul class="list">
+                @foreach (var template in PlanTemplate.All)
+                {
+                    <li>
+                        <a class="item" href="schemas/nieuw?voorbeeld=@template.Key">
+                            <strong>@template.Plan.Name</strong>
+                            <span class="muted small">@(template.Plan.TotalTime is { } total ? $"{Dutch.Number(total.TotalMinutes)} min" : "")</span>
+                            <span class="small wide">@template.For</span>
+                            <span class="muted small wide">@template.Plan.Describe()</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<IntervalPlan>? _plans;
+
+    protected override async Task OnInitializedAsync() => _plans = await Data.GetPlansAsync();
+
+    private static string Describe(IntervalPlan plan) =>
+        $"{plan.Describe()}{(plan.TotalTime is { } total ? $" · totaal {Dutch.Duration(total)}" : "")}";
+}

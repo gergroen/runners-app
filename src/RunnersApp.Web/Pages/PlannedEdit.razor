@@ -15,6 +15,12 @@
         <CheckedForm Class="card stack" Submitted="SaveAsync">
             <TextField Label="Naam" @bind-Value="_name" maxlength="100" placeholder="@DefaultName" />
             <TextField Label="Datum en tijd" Type="datetime-local" @bind-Value="_start" Check="t => FieldChecks.PlannedStart(t, Now)" min="@FieldChecks.StartText(Now)" />
+            <div class="row choices" role="group" aria-label="Snel kiezen">
+                @foreach (var quick in _quick)
+                {
+                    <button class="button quiet choice" type="button" aria-pressed="@(_start == FieldChecks.StartText(quick.Start) ? "true" : "false")" @onclick="() => _start = FieldChecks.StartText(quick.Start)">@quick.Label</button>
+                }
+            </div>
             @if (_routes.Count > 0)
             {
                 <label class="field">
@@ -28,18 +34,26 @@
                     </select>
                 </label>
             }
-            @if (_plans.Count > 0)
+            @if (_plans.Count > 0 || _ownPlan is not null)
             {
                 <label class="field">
                     <span>Intervalschema</span>
                     <select @bind="_planId">
                         <option value="">Geen</option>
+                        @if (_ownPlan is not null)
+                        {
+                            <option value="@Guid.Empty">@_ownPlan.Name (hoort bij deze loop)</option>
+                        }
                         @foreach (var plan in _plans)
                         {
                             <option value="@plan.Id">@plan.Name</option>
                         }
                     </select>
                 </label>
+            }
+            @if (_routeId is null)
+            {
+                <TextField Label="Afstand (km)" @bind-Value="_distance" Check="t => string.IsNullOrWhiteSpace(t) ? null : FieldChecks.Distance(t)" Keyboard="decimal" Inline placeholder="open" />
             }
             <TextField Label="Startlocatie" @bind-Value="_place" @bind-Value:after="CheckPlaceAsync" maxlength="100" placeholder="Bijvoorbeeld: parkeerplaats Sloterplas" />
             <p class="muted small">@SpotText</p>
@@ -93,6 +107,12 @@
     private bool _ready;
     private bool _hasMap;
     private bool _busy;
+    private PlannedRun? _existing;
+
+    /// <summary>Het schema dat alleen bij deze loop hoort. In de keuzelijst heeft het <see cref="Guid.Empty"/>.</summary>
+    private IntervalPlan? _ownPlan;
+    private IReadOnlyList<QuickStart> _quick = [];
+    private string? _distance;
     private IReadOnlyList<SavedRoute> _routes = [];
     private IReadOnlyList<IntervalPlan> _plans = [];
     private string? _start;
@@ -131,6 +151,7 @@
         _routes = [.. (await Data.GetRoutesAsync()).Where(r => r.HasTrack)];
         _plans = await Data.GetPlansAsync();
         _hasMap = (await Data.GetSettingsAsync()).ShowMapTiles;
+        _quick = QuickStart.For(Now);
         if (Id is { } id)
         {
             if ((await Data.GetPlannedRunsAsync()).FirstOrDefault(r => r.Id == id) is not { } run)
@@ -140,7 +161,9 @@
             }
 
             (_start, _name, _place) = (FieldChecks.StartText(run.StartsAt.DateTime), run.Name, run.Place);
-            (_routeId, _planId) = (run.RouteId, run.PlanId);
+            (_existing, _ownPlan) = (run, run.Plan);
+            (_routeId, _planId) = (run.RouteId, run.Plan is null ? run.PlanId : Guid.Empty);
+            _distance = run.Meters is { } meters ? Dutch.Number(meters / 1000, meters % 1000 == 0 ? 0 : 1) : null;
             (_spot, _spotPlace) = (run.Spot, run.Place ?? (run.RouteId is null ? "de plek die je eerder koos" : "het begin van de route"));
         }
         else
@@ -152,7 +175,7 @@
 
         // Wat intussen weg is, kan ook niet meer gekozen zijn.
         _routeId = _routes.Any(r => r.Id == _routeId) ? _routeId : null;
-        _planId = _plans.Any(p => p.Id == _planId) ? _planId : null;
+        _planId = _plans.Any(p => p.Id == _planId) || (_ownPlan is not null && _planId == Guid.Empty) ? _planId : null;
         _ready = true;
     }
 
@@ -233,18 +256,23 @@
         try
         {
             var spot = _routeId is { } route ? await GetRouteStartAsync(route) : _spot;
-            var run = new PlannedRun
+            var startsAt = Local(start);
+            var run = (_existing ?? new PlannedRun { Id = Guid.CreateVersion7(), Name = "", StartsAt = startsAt }) with
             {
-                Id = Id ?? Guid.CreateVersion7(),
                 Name = string.IsNullOrWhiteSpace(_name) ? DefaultName : _name.Trim(),
-                StartsAt = Local(start),
+                StartsAt = startsAt,
                 RouteId = _routeId,
-                PlanId = _planId,
+                PlanId = _planId == Guid.Empty ? null : _planId,
+                Plan = _planId == Guid.Empty ? _ownPlan : null,
+                Meters = _routeId is null && Dutch.TryParseNumber(_distance, out var kilometers) ? kilometers * 1000 : null,
+
+                // Een nieuw moment is een nieuwe loop: die moet nog gelopen worden.
+                ActivityId = _existing?.StartsAt == startsAt ? _existing.ActivityId : null,
                 Place = string.IsNullOrWhiteSpace(_place) ? null : _place.Trim(),
                 Latitude = spot?.Latitude,
                 Longitude = spot?.Longitude,
             };
-            await Data.SavePlannedRunAsync(run);
+            await Data.SavePlannedRunsAsync(run);
             Navigation.NavigateTo($"gepland/{run.Id}");
         }
         catch (StorageException e)

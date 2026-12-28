@@ -2,6 +2,11 @@
 const stores = ['activities', 'routes', 'tracks', 'settings'];
 let database;
 
+// Andere tabbladen houden activiteiten in het geheugen en moeten het weten als er iets verandert.
+const others = new BroadcastChannel('runners-app');
+
+export const listen = listener => others.onmessage = () => listener.invokeMethodAsync('OnChangedElsewhere');
+
 function open() {
   return database ??= new Promise((resolve, reject) => {
     const request = indexedDB.open('runners-app', 1);
@@ -29,7 +34,10 @@ function open() {
 
 function completed(transaction) {
   return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve(true);
+    transaction.oncomplete = () => {
+      others.postMessage('changed');
+      resolve(true);
+    };
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
 }
@@ -42,7 +50,8 @@ async function read(store, action) {
   });
 }
 
-export const getAll = store => read(store, s => s.getAll());
+// Als bytes: teksten gaan anders nog een keer als JSON verpakt naar .NET, en dat is bij jaren aan loopjes veel werk.
+export const getAll = async store => new TextEncoder().encode(`[${(await read(store, s => s.getAll())).join(',')}]`);
 
 export const get = async (store, key) => await read(store, s => s.get(key)) ?? null;
 

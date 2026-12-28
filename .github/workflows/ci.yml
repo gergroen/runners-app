@@ -68,7 +68,7 @@ jobs:
           if-no-files-found: ignore
 
   site:
-    name: Site en browsertests
+    name: Site
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,16 +85,62 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # Laat uit de .NET-runtime weg wat de app niet gebruikt, zodat het eerste bezoek minder ophaalt.
+      - name: Hulpmiddelen voor een kleinere runtime
+        run: dotnet workload install wasm-tools
+
       - name: Site publiceren
         shell: pwsh
         run: ./eng/publish.ps1 -BasePath '/${{ github.event.repository.name }}/'
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: artifacts/site
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: artifacts/site
+
+  browsertests:
+    name: Browsertests (${{ matrix.browser }})
+    needs: site
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit is de motor van Safari, en dus van elke browser op een iPhone.
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: artifacts/site
+
       - name: Browsertests bouwen
         run: dotnet build tests/RunnersApp.E2E.Tests/RunnersApp.E2E.Tests.csproj --configuration Release
 
-      - name: Chromium installeren
+      - name: Browser installeren
         shell: pwsh
-        run: ./tests/RunnersApp.E2E.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --only-shell chromium
+        run: ./tests/RunnersApp.E2E.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --only-shell ${{ matrix.browser }}
 
       - name: Browsertests
         run: >
@@ -102,15 +148,11 @@ jobs:
           --configuration Release --no-build
         env:
           E2E_BASE_PATH: /${{ github.event.repository.name }}
-
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          path: artifacts/site
+          E2E_BROWSER: ${{ matrix.browser }}
 
   deploy:
     name: Uitrollen naar GitHub Pages
-    needs: [test, site]
+    needs: [test, browsertests]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     permissions:

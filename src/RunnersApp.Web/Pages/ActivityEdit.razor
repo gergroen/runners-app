@@ -29,6 +29,7 @@
                     <TextField Label="Tijd (u:mm:ss of mm:ss)" @bind-Value="_duration" Check="t => FieldChecks.RunTime(t, _distance)" IsTime placeholder="52:30" />
                 </div>
             }
+            <ShoeField All="_shoes" @bind-Value="_shoeId" PickLatest="Id is null" />
             <label class="field"><span>Notities (deel je nooit mee)</span><textarea rows="3" @bind="_notes" maxlength="2000"></textarea></label>
             @if (_error is not null)
             {
@@ -54,6 +55,8 @@
     private string? _distance;
     private string? _duration;
     private string? _notes;
+    private Guid? _shoeId;
+    private IReadOnlyList<Shoe> _shoes = [];
     private string? _error;
 
     private string Heading => Id is null ? "Loop invoeren" : "Loop bewerken";
@@ -74,7 +77,7 @@
                 return;
             }
 
-            (_title, _type, _notes) = (_existing.Title, _existing.Type, _existing.Notes);
+            (_title, _type, _notes, _shoeId) = (_existing.Title, _existing.Type, _existing.Notes, _existing.ShoeId);
             _start = FieldChecks.StartText(_existing.StartedAt.DateTime);
             _distance = Dutch.Number(_existing.DistanceMeters / 1000, 3).Replace(".", "", StringComparison.Ordinal);
             _duration = Dutch.Duration(_existing.Duration);
@@ -86,6 +89,7 @@
             _start = FieldChecks.StartText(hourAgo.Date.AddHours(hourAgo.Hour));
         }
 
+        _shoes = await Data.GetShoesAsync();
         _ready = true;
     }
 
@@ -96,7 +100,7 @@
         Activity activity;
         if (HasMeasuredValues)
         {
-            activity = _existing! with { Title = title, Type = _type, Notes = notes };
+            activity = _existing! with { Title = title, Type = _type, Notes = notes, ShoeId = _shoeId };
         }
         else
         {
@@ -108,7 +112,7 @@
                 return;
             }
 
-            activity = ActivityFactory.Manual(title, new DateTimeOffset(start, TimeZoneInfo.Local.GetUtcOffset(start)), kilometers * 1000, duration, _type, notes);
+            activity = ActivityFactory.Manual(title, new DateTimeOffset(start, TimeZoneInfo.Local.GetUtcOffset(start)), kilometers * 1000, duration, _type, notes) with { ShoeId = _shoeId };
             if (_existing is not null)
             {
                 activity = activity with
@@ -117,13 +121,14 @@
                     Source = _existing.Source,
                     Elapsed = _existing.Elapsed,
                     HeartRate = _existing.HeartRate,
+                    Blocks = _existing.Blocks,
                 };
             }
         }
 
         try
         {
-            await Data.SaveActivityAsync(activity);
+            await (_existing is null ? Data.AddActivityAsync(activity) : Data.SaveActivityAsync(activity));
         }
         catch (StorageException e)
         {

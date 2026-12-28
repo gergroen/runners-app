@@ -55,7 +55,8 @@ public sealed class Device(IJSRuntime js)
         await (await _module.Value).InvokeAsync<double[]?>("getPosition") is [var latitude, var longitude] ? new TrackPoint(latitude, longitude) : null;
 
     /// <summary>Houdt het scherm aan zonder GPS.</summary>
-    public async Task KeepAwakeAsync() => await (await _module.Value).InvokeVoidAsync("keepAwake");
+    public async Task KeepAwakeAsync(DotNetObjectReference<RecordingSession> listener) =>
+        await (await _module.Value).InvokeVoidAsync("keepAwake", listener);
 
     /// <summary>Stopt de GPS en laat het scherm weer uitgaan.</summary>
     public async Task StopWatchingAsync() => await (await _module.Value).InvokeVoidAsync("stopWatching");
@@ -71,6 +72,15 @@ public sealed class Device(IJSRuntime js)
     }
 
     public async Task DisableSoundAsync() => await (await _module.Value).InvokeVoidAsync("disableSound");
+
+    /// <summary>
+    /// Zoekt een Nederlandse stem die op het apparaat zelf staat, zodat er niets naar buiten gaat. De volgende tik op
+    /// Start of Verder geeft hem vast toestemming om later te praten.
+    /// </summary>
+    /// <returns><c>false</c> als het apparaat zo'n stem niet heeft.</returns>
+    public async Task<bool> PrepareVoiceAsync() => await (await _module.Value).InvokeAsync<bool>("prepareVoice");
+
+    public async Task SayAsync(string text) => await (await _module.Value).InvokeVoidAsync("say", text);
 
     /// <returns><c>false</c> als de browser het geluid tegenhoudt.</returns>
     public async Task<bool> PlaySoundAsync(float[] samples, int sampleRate) =>

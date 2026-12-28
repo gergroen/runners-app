@@ -7,18 +7,32 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 ## Wat kan het
 
 - Lopen opnemen met GPS, importeren van je horloge of zelf invoeren
+- Een stem die elke kilometer je tijd en tempo noemt, en een klok die vanzelf stilstaat bij een stoplicht
 - Intervalschema's maken en lopen, ook met blokgroepen en series, met een fluitje bij elke wissel, ook zonder de loop op te nemen
 - Met een groep hetzelfde schema en dezelfde route lopen, met het fluitje bij iedereen tegelijk
-- Kaart, tempo per kilometer, hoogtemeters, hartslag en persoonlijke records (1 km tot en met de marathon)
-- Statistieken per week, maand en jaar
+- Kaart, tempo per kilometer, grafieken van tempo, hoogte en hartslag, en persoonlijke records (1 km tot en met de marathon)
+- Een weekdoel, statistieken per week, maand en jaar, en geschatte tijden op andere afstanden
+- Kilometers per paar schoenen
 - Activiteiten, records en statistieken delen als link of afbeelding
 - Routes tekenen op de kaart, langs paden of in een rechte lijn, met afstand en hoogteprofiel, ook zonder internet in een omgeving die je hebt bewaard
 - Een intervalschema op je route zien: waar loop je tempo en waar herstel
+- Een rondje laten voorstellen, bijvoorbeeld van 8 kilometer vanaf je huis
 - Routes volgen tijdens het lopen, delen en als GPX naar je horloge brengen
 - Het weer bij de start: temperatuur, wind en neerslag op de kaart, en de neerslag voor de komende 6 uur
-- Een loop plannen op een dag en tijd, met advies over verlichting en kleding
+- Een loop plannen op een dag en tijd, met advies over verlichting en kleding, en in je agenda zetten
+- Een trainingsplan naar 5 of 10 kilometer, dat zich afvinkt als je loopt
 - Een geplande loop promoten met een afbeelding: tijdstip, startlocatie, route, schema, weer en advies
 - Back-up maken en terugzetten, ook om naar een ander apparaat te gaan
+
+### Opnemen
+
+Tijdens het lopen is het scherm er alleen voor de loop: grote cijfers, je tempo van dit moment en een kaart. De tabbladen zijn dan weg, en pauzeren doe je door de knop ingedrukt te houden, zodat een mouw of een regendruppel de loop niet stilzet.
+
+- **Afstand**: de app telt pas verder als je echt van je plek bent ([RunRecorder.cs](src/RunnersApp.Core/Tracks/RunRecorder.cs)). In een nagerekende loop met gewone GPS-ruis kwam de afstand 1 tot 4 procent te hoog uit, het meest tussen hoge gebouwen.
+- **Automatische pauze**: sta je stil, dan staat de klok stil. Tijdens een intervalschema niet, want dat loopt op de klok. Uitzetten kan onder Hulp onderweg.
+- **Stem**: noemt elke kilometer je tijd. De app gebruikt alleen een Nederlandse stem die op de telefoon zelf staat; andere stemmen sturen de tekst naar een dienst op internet. Heeft je telefoon er geen, dan zie je de keuze niet.
+
+Na afloop zie je per blok van je schema hoe het ging, en grafieken van je tempo, de hoogte en je hartslag.
 
 ### Sporthorloges
 
@@ -41,7 +55,7 @@ Een schema bestaat uit een warming-up, een aantal herhalingen van blokken en een
 
 Blokken kun je verdelen over blokgroepen, elk met een eigen aantal herhalingen, en alle groepen samen herhaal je als serie. Zo maak je 3 × (4 × 400 m met 1:00 herstel, dan 3:00 herstel): groep 1 is 4 × de 400 meter met herstel, groep 2 is een blok herstel van 3:00, en het aantal series is 3.
 
-Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
+Begin met een voorbeeld of maak er zelf een, op de pagina Intervalschema's. Kies het schema bij Opnemen; tijdens het lopen zie je wat er nog over is van het blok, je tempo in dat blok en wat er daarna komt.
 
 Kies je er een route bij, dan kleurt de kaart waar elk blok valt ([IntervalLayout.cs](src/RunnersApp.Core/Intervals/IntervalLayout.cs)). Dat kan vooraf op de pagina van de route, en onderweg schuift het met je mee. Blokken op afstand liggen vast. Blokken op tijd zijn een schatting met het doeltempo, of anders met de tempo's voor rustig en tempo uit Instellingen. Standaard volgen die je laatste loopjes (zonder loopjes 6:30 en 5:31 per kilometer). Loop je twee keer over dezelfde plek, dan ligt het eerste blok boven; klap de regel onder de kaart open voor een lijst met alle blokken.
 
@@ -65,6 +79,8 @@ Op een iPhone opent een link in Safari en niet in de app op het beginscherm. Pla
 
 Tik op de kaart waar je langs wilt; de app zoekt een weg over paden en straten en telt de afstand. Voetpaden gaan voor, dan fietspaden en onverharde paden, dan straten en pas als laatste doorgaande wegen. Een klein stukje om mag daarvoor, een grote omweg niet. Punten kun je verslepen, verwijderen of ertussen zetten, en een stuk kan ook een rechte lijn zijn. Verder: ongedaan maken, terug naar start, dezelfde weg terug, omdraaien, plaats zoeken, luchtfoto, hoogteprofiel en beginnen met een GPX-bestand.
 
+Weet je geen route, zet dan alleen het startpunt neer en laat een rondje maken ([LoopRoute.cs](src/RunnersApp.Core/Routes/LoopRoute.cs)). De app probeert een paar richtingen en kiest het rondje dat het dichtst bij je afstand komt en het minst over dezelfde weg terugloopt. Meestal scheelt het minder dan 10 procent; in een dorp met weinig wegen lukt het soms niet.
+
 Een bewaarde route kun je delen als link, downloaden als GPX voor je horloge, en volgen bij Opnemen: je ziet dan waar je bent, hoe ver het nog is en of je van de route af bent. Dat werkt ook zonder internet; de kaartachtergrond is er dan alleen in een bewaarde omgeving.
 
 Bij Route tekenen bewaar je een omgeving van 10 bij 10 kilometer op je apparaat: de paden en de kaart, samen ongeveer 5 tot 25 MB. Daar teken je daarna ook zonder internet. Plaatsen zoeken, nieuwe hoogteprofielen en de luchtfoto hebben wel internet nodig. Bijwerken en verwijderen kan daar ook, of bij Instellingen. Een omgeving zit niet in de back-up.
@@ -79,7 +95,9 @@ De verwachting komt van [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), dat v
 
 ### Loop plannen
 
-Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf geeft de app niet.
+Plan een loop vanaf het overzicht of vanaf een route: kies een dag en tijd en, als je wilt, een route, een intervalschema en een startlocatie. De app schat hoe lang je bezig bent met het schema en de lengte van de route. Zonder allebei rekent hij met een uur. Een melding op het moment zelf kan de app niet geven; zet de loop daarvoor in je agenda, die herinnert je een uur van tevoren. Verandert de loop daarna, zet hem dan opnieuw in je agenda.
+
+Een trainingsplan ([TrainingPlan.cs](src/RunnersApp.Core/Planning/TrainingPlan.cs)) zet drie lopen per week voor je klaar, op de dagen die jij kiest. Loop je er een, dan vinkt de app hem af. De plannen zijn algemeen en kennen jouw lichaam niet; bij klachten gaat het advies van een arts of fysiotherapeut voor.
 
 - **Verlichting**: de app rekent zelf uit waar de zon staat ([Sun.cs](src/RunnersApp.Core/Planning/Sun.cs)) en kijkt of het tijdens je loop schemerig of donker is. Dat werkt ook zonder internet. Waar lantaarns staan weet hij niet.
 - **Weer**: de verwachting voor de uren dat je loopt, tot ongeveer 13 dagen vooruit. Meer dan 5 dagen vooruit is die nog onzeker.
@@ -89,13 +107,13 @@ Klap Loop promoten open voor een afbeelding met alles wat bekend is, om te delen
 
 ### Privacy
 
-- Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg; maak dus af en toe een back-up.
+- Gegevens staan in IndexedDB in de browser, bewaarde omgevingen in Cache Storage. Wis je de browsergegevens, dan zijn ze weg. Safari doet dat ook uit zichzelf bij een site die je een week niet gebruikt, behalve als de app op je beginscherm staat. De app vraagt daarom na een paar nieuwe loopjes om een back-up.
 - Een deellink bevat de gegevens zelf, achter de `#`. Dat deel stuurt een browser nooit naar een server. De route gaat alleen mee als je dat aanvinkt, zonder tijden en zonder alles binnen 200 meter van start en finish. Een getekende route deel je wel helemaal, want de ontvanger wil hem kunnen lopen. Dat geldt ook voor de link van een groepsloop; daar staat ook in hoe laat je begon. Deel je een geplande loop, dan weet iedereen die de afbeelding of de link ziet waar en wanneer je loopt.
 - Het beveiligingsbeleid van de pagina (CSP) staat alleen verkeer toe met de eigen site, met PDOK (de open kaartdienst van de overheid) en met de weerdienst Open-Meteo. De kaart en het weer staan standaard uit. Zet je de kaart aan, dan kan PDOK zien welk gebied je bekijkt en welke plaats je zoekt, maar je loops gaan er niet heen. Zet je het weer aan, dan ziet Open-Meteo je internetadres en waar je start, afgerond op ongeveer een kilometer. Voor een geplande loop vraagt de app altijd de hele twee weken op, zodat Open-Meteo niet weet wanneer je loopt. Die dienst kan dat volgens zijn voorwaarden tot 90 dagen in logbestanden bewaren.
 
 ### Beperking
 
-Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan. Dat geldt ook voor het fluitje van een intervalschema, behalve met de keuze "Ook met scherm op slot". Loop je met een horloge, importeer de loop dan achteraf.
+Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan; lukt dat niet, dan zegt de app het. Dat geldt ook voor het fluitje van een intervalschema, behalve met de keuze "Ook met scherm op slot". Loop je met een horloge, importeer de loop dan achteraf.
 
 ## Ontwikkelen
 
@@ -119,6 +137,8 @@ De browsertests draaien op de gepubliceerde site, want offline werken bestaat al
 $env:E2E_BROWSER_CHANNEL = 'msedge'; dotnet test --project tests/RunnersApp.E2E.Tests/RunnersApp.E2E.Tests.csproj
 ```
 
+Met `E2E_BROWSER` op `webkit` draaien ze in de motor van Safari. De WebKit van Playwright mist op sommige systemen geluid of een datumveld; de tests die dat nodig hebben, slaan dan zichzelf over.
+
 | Map | Inhoud |
 |---|---|
 | `src/RunnersApp.Core` | Alle rekenregels en bestandsformaten, zonder browser |
@@ -128,7 +148,7 @@ $env:E2E_BROWSER_CHANNEL = 'msedge'; dotnet test --project tests/RunnersApp.E2E.
 
 ## Onderhoud
 
-- **CI** ([ci.yml](.github/workflows/ci.yml)) bouwt en test elke wijziging en rolt `main` uit naar GitHub Pages. Eenmalig instellen: Settings > Pages > Source: GitHub Actions.
+- **CI** ([ci.yml](.github/workflows/ci.yml)) bouwt elke wijziging, test die in Chromium en WebKit en rolt `main` uit naar GitHub Pages. Eenmalig instellen: Settings > Pages > Source: GitHub Actions.
 - **Trivy** ([trivy.yml](.github/workflows/trivy.yml)) scant elke wijziging en elke week op kwetsbare pakketten, geheimen en onveilige instellingen. [trivy.yaml](trivy.yaml) bepaalt wanneer dat faalt.
 - **Renovate** ([renovate.json](renovate.json)) houdt pakketten, SDK, GitHub Actions en Trivy bij. De [Renovate-app](https://github.com/apps/renovate) moet toegang hebben tot deze repository. Kleine updates voegen zichzelf samen als alles groen is.
 

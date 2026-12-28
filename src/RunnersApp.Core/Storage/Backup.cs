@@ -19,6 +19,26 @@ public sealed record AppSettings
 
     /// <summary>Zelf gekozen tempo's voor blokken zonder doeltempo; <c>null</c> is de standaard.</summary>
     public PaceGuess? Paces { get; init; }
+
+    /// <summary>Hoe ver de loper elke week wil lopen.</summary>
+    public double? WeekGoalMeters { get; init; }
+
+    // Deze twee staan standaard aan. Ze heten omgekeerd, zodat instellingen van een oudere app hetzelfde betekenen.
+
+    /// <summary>De stem zegt niets bij elke kilometer.</summary>
+    public bool MuteKilometers { get; init; }
+
+    /// <summary>De klok loopt door als de loper stilstaat.</summary>
+    public bool KeepClockRunning { get; init; }
+
+    /// <summary>Wanneer de loper voor het laatst een back-up maakte.</summary>
+    public DateTimeOffset? BackedUpAt { get; init; }
+
+    /// <summary>Hoeveel loopjes daarin zaten.</summary>
+    public int BackedUpRuns { get; init; }
+
+    /// <summary>Wanneer de app voor het laatst om een back-up vroeg of er een maakte.</summary>
+    public DateTimeOffset? BackupAskedAt { get; init; }
 }
 
 /// <param name="Track">Het spoor tot nu toe; leeg als er alleen een schema loopt.</param>
@@ -29,6 +49,8 @@ public sealed record AppSettings
 /// <param name="ScreenOff">Het fluitje speelt als een doorlopend geluid, zodat het scherm op slot mag.</param>
 /// <param name="RouteId">De route die de loper volgt.</param>
 /// <param name="Group">De groep waarmee de loper loopt.</param>
+/// <param name="PlannedRunId">De geplande loop die de loper loopt.</param>
+/// <param name="GoalMeters">Hoe ver de loper wil lopen.</param>
 public sealed record RecordingDraft(
     string Track,
     TimeSpan Active,
@@ -37,12 +59,17 @@ public sealed record RecordingDraft(
     bool ScheduleOnly = false,
     bool ScreenOff = false,
     Guid? RouteId = null,
-    GroupRun? Group = null);
+    GroupRun? Group = null,
+    Guid? PlannedRunId = null,
+    double? GoalMeters = null);
 
 public sealed record Backup
 {
-    /// <summary>Versie 2 kent intervalschema's met blokgroepen; versie 1 is verder hetzelfde.</summary>
-    public const int CurrentVersion = 2;
+    /// <summary>
+    /// Versie 2 kent intervalschema's met blokgroepen, versie 3 de hartslag in een spoor. Wat er verder bij kwam,
+    /// slaat een oudere app gewoon over.
+    /// </summary>
+    public const int CurrentVersion = 3;
 
     public int Version { get; init; } = CurrentVersion;
 
@@ -56,6 +83,9 @@ public sealed record Backup
 
     /// <summary>Geplande lopen. Ontbreken in een back-up van een oudere app.</summary>
     public IReadOnlyList<PlannedRun> PlannedRuns { get; init; } = [];
+
+    /// <summary>Schoenen. Ontbreken in een back-up van een oudere app.</summary>
+    public IReadOnlyList<Shoe> Shoes { get; init; } = [];
 
     /// <summary>GPS-sporen (<see cref="TrackCodec"/>) per activiteit of route.</summary>
     public IReadOnlyDictionary<Guid, string> Tracks { get; init; } = new Dictionary<Guid, string>();
@@ -106,6 +136,16 @@ public sealed record Backup
             throw new FormatException("In deze back-up staat een beschadigde geplande loop.");
         }
 
+        if (!backup.Shoes.All(s => s is { IsValid: true }))
+        {
+            throw new FormatException("In deze back-up staat een beschadigd paar schoenen.");
+        }
+
+        if (!backup.Activities.All(a => a.Blocks?.All(b => b is { IsValid: true }) ?? true))
+        {
+            throw new FormatException("In deze back-up staat een loop met beschadigde blokken.");
+        }
+
         return backup;
     }
 }
@@ -121,7 +161,10 @@ public sealed record Backup
 [JsonSerializable(typeof(RecordingDraft))]
 [JsonSerializable(typeof(IntervalPlan[]))]
 [JsonSerializable(typeof(OfflineArea[]))]
+[JsonSerializable(typeof(Activity[]))]
+[JsonSerializable(typeof(SavedRoute[]))]
 [JsonSerializable(typeof(PlannedRun[]))]
+[JsonSerializable(typeof(Shoe[]))]
 [JsonSerializable(typeof(Backup))]
 [JsonSerializable(typeof(ShareCard))]
 [JsonSerializable(typeof(GroupRun))]

@@ -26,7 +26,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
             ViewportSize = new() { Width = 390, Height = 844 },
             Locale = "nl-NL",
             TimezoneId = "Europe/Amsterdam",
-            Permissions = ["geolocation", "clipboard-read", "clipboard-write"],
+            Permissions = ["geolocation"],
             Geolocation = new() { Latitude = 52.0107f, Longitude = 4.2967f, Accuracy = 5 },
         });
         _context.Request += (_, request) =>
@@ -37,6 +37,9 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
                 _foreignRequests.Add(request.Url);
             }
         };
+        await _context.AddInitScriptAsync("""
+            navigator.clipboard.writeText = async text => { window.copied = text; };
+            """);
         _page = await _context.NewPageAsync();
         _page.PageError += (_, error) => AddProblem(error);
         _page.Console += (_, message) =>
@@ -99,7 +102,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await _page.GetByLabel("Route meesturen").CheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Link kopiëren" }).ClickAsync();
         await Expect(_page.GetByText("Tekst en link gekopieerd.")).ToBeVisibleAsync();
-        var text = await _page.EvaluateAsync<string>("navigator.clipboard.readText()");
+        var text = await CopiedAsync();
         var link = Regex.Match(text, @"http\S+").Value;
         Assert.StartsWith(site.Url + "delen#", link, StringComparison.Ordinal);
 
@@ -175,7 +178,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByRole(AriaRole.Img, new() { Name = "Kaart van Avondloop" })).ToBeVisibleAsync();
         await Expect(_page.GetByText("151", new() { Exact = true })).ToBeVisibleAsync();
         await UnfoldAsync("Per kilometer");
-        await Expect(_page.GetByText("5:00 /km").First).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Cell, new() { Name = "5:00 /km" }).First).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -214,7 +217,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         }
 
         await Expect(_page.GetByText(new Regex(@"^0,0[12] km$"))).ToBeVisibleAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await HoldPauseAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
 
         await ReloadAsync();
@@ -234,10 +237,12 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
 
         // Een toestel dat het scherm traag loslaat; het bewaren van de stand mag daar niet op wachten.
         await _page.AddInitScriptAsync("""
-            navigator.wakeLock.request = async () => ({ release: () => new Promise(resolve => setTimeout(resolve, 1_000)) });
+            const lock = Object.assign(new EventTarget(), { release: () => new Promise(resolve => setTimeout(resolve, 1_000)) });
+            Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => lock } });
             """);
         await OpenAsync("opnemen");
-        await _page.GetByRole(AriaRole.Link, new() { Name = "Nieuw schema" }).ClickAsync();
+        await ClickLinkAsync("Schema kiezen of maken");
+        await ClickLinkAsync("Nieuw schema");
         await _page.GetByLabel("Naam").FillAsync("Kort en fel");
         await _page.GetByLabel("Warming-up").FillAsync("");
         await _page.GetByLabel("Cooling-down").FillAsync("");
@@ -266,7 +271,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         Assert.InRange(whistles[1][1] - whistles[0][1], 4_000, 5_500);
         Assert.NotNull(await _page.EvaluateAsync<string?>("sessionStorage.getItem('gps')"));
 
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await HoldPauseAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
         await ReloadAsync();
         await Expect(_page.GetByText("Je vorige opname was niet afgerond.")).ToBeVisibleAsync();
@@ -277,7 +282,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
 
         // Na weggooien moet het fluitje het bij een nieuwe start nog steeds doen.
         _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await HoldPauseAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Weggooien" }).ClickAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Start" }).ClickAsync();
         await WhistlesAsync(2);
@@ -367,7 +372,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByText("Serie 1 van 3 · groep 2 van 2", new() { Exact = true })).ToBeVisibleAsync();
         await ClickAsync("Volgend blok");
         await Expect(_page.GetByText("Serie 2 van 3 · groep 1 van 2 · ronde 1 van 2")).ToBeVisibleAsync();
-        await ClickAsync("Pauze");
+        await HoldPauseAsync();
         await ClickAsync("Stoppen");
 
         // Zonder de tweede groep is het weer een gewoon schema.
@@ -429,7 +434,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Verder" })).ToBeVisibleAsync();
         await _page.EvaluateAsync("track.play()");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Pauze" })).ToBeVisibleAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync();
+        await HoldPauseAsync();
         await _page.WaitForFunctionAsync("() => track.paused");
 
         await ReloadAsync();
@@ -474,6 +479,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     public async Task Fields_say_what_is_wrong_and_hold_back_saving()
     {
         await OpenAsync("activiteiten/nieuw");
+        Assert.SkipUnless(site.HasDateField, "Deze browser heeft geen datumveld.");
         var (start, distance, time) = (_page.GetByLabel("Datum en tijd"), _page.GetByLabel("Afstand (km)"), _page.GetByLabel("Tijd (u:mm:ss of mm:ss)"));
         var problems = _page.Locator(".problem:visible");
         await start.FillAsync("2026-01-02T08:00");
@@ -530,7 +536,8 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await ClickAsync("Blok 2 verwijderen");
         await ClickAsync("Bewaren");
         await Expect(_page.GetByRole(AriaRole.Combobox, new() { Name = "Intervalschema" }).GetByText("Interval", new() { Exact = true })).ToHaveCountAsync(1);
-        await _page.GetByRole(AriaRole.Link, new() { Name = "Nieuw schema" }).ClickAsync();
+        await ClickLinkAsync("Alle schema's");
+        await ClickLinkAsync("Nieuw schema");
         await _page.GetByLabel("Naam").FillAsync("interval");
         await ClickAsync("Bewaren");
         await Expect(problems).ToHaveTextAsync("Je hebt al een schema met deze naam.");
@@ -581,7 +588,10 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
     }
 
     /// <summary>Onthoudt elk geluid dat echt is afgespeeld (lengte in seconden, moment van starten) en telt het gebruik van GPS.</summary>
-    private async Task RecordWhistlesAsync(IPage? page = null) => await (page ?? _page).AddInitScriptAsync("""
+    private async Task RecordWhistlesAsync(IPage? page = null)
+    {
+        Assert.SkipUnless(site.HasSound, "Deze browser heeft geen geluid.");
+        await (page ?? _page).AddInitScriptAsync("""
         window.whistles = [];
         const start = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function (...args) {
@@ -595,9 +605,13 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
           return watch.apply(this, args);
         };
         """);
+    }
 
     /// <summary>Houdt het lange geluid voor een vergrendeld scherm bij, en wat de knoppen daar doen.</summary>
-    private static async Task CaptureTrackAsync(IPage page) => await page.AddInitScriptAsync("""
+    private async Task CaptureTrackAsync(IPage page)
+    {
+        Assert.SkipUnless(site.HasLockScreen, "Deze browser heeft geen knoppen op het vergrendelscherm.");
+        await page.AddInitScriptAsync("""
         const create = URL.createObjectURL;
         URL.createObjectURL = blob => { window.trackBlob = blob; return create.call(URL, blob); };
         const play = HTMLMediaElement.prototype.play;
@@ -609,6 +623,7 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
           return setHandler.call(this, action, handler);
         };
         """);
+    }
 
     private ILocator Block(string name, IPage? page = null) => (page ?? _page).GetByRole(AriaRole.Heading, new() { Name = name, Level = 2, Exact = true });
 
@@ -627,6 +642,12 @@ public sealed partial class AppTests(PublishedSite site) : IAsyncLifetime
         await summary.ClickAsync();
         await Expect(summary.Locator("..")).ToHaveAttributeAsync("open", "");
     }
+
+    /// <summary>Pauze moet je ingedrukt houden, zodat een mouw of een regendruppel de loop niet stilzet.</summary>
+    private Task HoldPauseAsync() => _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" }).ClickAsync(new() { Delay = 900 });
+
+    /// <summary>Wat de app naar het klembord stuurde. Het echte is niet in elke browser te lezen.</summary>
+    private Task<string> CopiedAsync() => _page.EvaluateAsync<string>("window.copied");
 
     private ILocator Heading(string name) => _page.GetByRole(AriaRole.Heading, new() { Name = name, Level = 1 });
 

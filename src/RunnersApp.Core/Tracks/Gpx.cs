@@ -99,7 +99,8 @@ public static class Gpx
                 DateTimeStyles.AssumeUniversal,
                 out var parsed) ? parsed : null;
             double? elevation = TryNumber(Text(element, "ele"), out var meters) ? meters : null;
-            yield return new TrackPoint(latitude, longitude, elevation, time, startsSegment);
+            var beat = element.Descendants().FirstOrDefault(e => e.Name.LocalName == "hr");
+            yield return new TrackPoint(latitude, longitude, elevation, time, startsSegment, HeartRate.Beat(TryNumber(beat?.Value, out var bpm) ? bpm : null));
             startsSegment = false;
         }
     }

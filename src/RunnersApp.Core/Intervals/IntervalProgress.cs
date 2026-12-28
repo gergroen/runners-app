@@ -7,7 +7,8 @@ namespace RunnersApp.Core.Intervals;
 /// <param name="Index">Het huidige blok in <see cref="IntervalPlan.Steps"/>.</param>
 /// <param name="StartedAt">Looptijd (zonder pauzes) waarop dit blok begon.</param>
 /// <param name="StartMeters">Afstand waarop dit blok begon.</param>
-public sealed record IntervalState(IntervalPlan Plan, int Index, TimeSpan StartedAt, double StartMeters);
+/// <param name="Results">Hoe de blokken gingen die al gelopen zijn.</param>
+public sealed record IntervalState(IntervalPlan Plan, int Index, TimeSpan StartedAt, double StartMeters, IReadOnlyList<BlockResult>? Results = null);
 
 /// <summary>
 /// Loopt mee door een schema op looptijd en gelopen afstand. Kent zelf geen klok: pauzes tellen dus
@@ -16,6 +17,9 @@ public sealed record IntervalState(IntervalPlan Plan, int Index, TimeSpan Starte
 public sealed class IntervalProgress(IntervalState state)
 {
     private const double MinPaceMeters = 30;
+
+    /// <summary>Een blok dat net begonnen is, is nog geen resultaat.</summary>
+    private static readonly TimeSpan MinResultTime = TimeSpan.FromSeconds(5);
 
     private readonly IReadOnlyList<IntervalStep> _steps = state.Plan.Steps();
 
@@ -48,6 +52,14 @@ public sealed class IntervalProgress(IntervalState state)
 
     public IntervalStep? Next => At(State.Index + 1);
 
+    /// <summary>Hoe elk blok ging, ook dat waar de loper nu in zit.</summary>
+    /// <param name="active">Looptijd tot nu toe.</param>
+    /// <param name="meters">Gelopen afstand tot nu toe.</param>
+    public IReadOnlyList<BlockResult> Results(TimeSpan active, double meters) =>
+        Current is null || active - Max(State.StartedAt, _joinedAt) < MinResultTime
+            ? State.Results ?? []
+            : Record(active, meters);
+
     /// <returns><c>true</c> als er een nieuw blok is begonnen of het schema net klaar is.</returns>
     public bool Advance(TimeSpan active, double meters)
     {
@@ -64,7 +76,8 @@ public sealed class IntervalProgress(IntervalState state)
                 }
 
                 // Vanaf het geplande einde, zodat een late controle het schema niet laat verschuiven.
-                State = State with { Index = State.Index + 1, StartedAt = State.StartedAt + duration, StartMeters = meters };
+                var end = State.StartedAt + duration;
+                State = State with { Index = State.Index + 1, StartedAt = end, StartMeters = meters, Results = Record(end, meters) };
             }
             else
             {
@@ -74,7 +87,8 @@ public sealed class IntervalProgress(IntervalState state)
                     break;
                 }
 
-                State = State with { Index = State.Index + 1, StartedAt = active, StartMeters = State.StartMeters + length };
+                var end = State.StartMeters + length;
+                State = State with { Index = State.Index + 1, StartedAt = active, StartMeters = end, Results = Record(active, end) };
             }
         }
 
@@ -86,7 +100,7 @@ public sealed class IntervalProgress(IntervalState state)
     {
         if (Current is not null)
         {
-            State = State with { Index = State.Index + 1, StartedAt = active, StartMeters = meters };
+            State = State with { Index = State.Index + 1, StartedAt = active, StartMeters = meters, Results = Record(active, meters) };
         }
     }
 
@@ -109,6 +123,14 @@ public sealed class IntervalProgress(IntervalState state)
             : null;
 
     private IntervalStep? At(int index) => index < _steps.Count ? _steps[index] : null;
+
+    private IReadOnlyList<BlockResult> Record(TimeSpan end, double meters)
+    {
+        var from = Max(State.StartedAt, _joinedAt);
+        return end <= from
+            ? State.Results ?? []
+            : [.. State.Results ?? [], new BlockResult(Current!.Block.Kind, end - from, Math.Max(0, meters - State.StartMeters), Current.Block.Pace)];
+    }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 }

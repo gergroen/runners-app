@@ -37,6 +37,7 @@ public sealed class Track
         Points = all;
         HasTime = all.Length > 1 && all.All(p => p.Time is not null);
         HasElevation = all.Length > 1 && all.All(p => p.Elevation is not null);
+        HasHeartRate = all.Any(p => p.HeartRate is not null);
 
         _distance = new double[all.Length];
         _elapsed = new double[all.Length];
@@ -67,6 +68,9 @@ public sealed class Track
     public bool HasTime { get; }
 
     public bool HasElevation { get; }
+
+    /// <summary>Er zijn metingen van een horloge bij. Er kunnen er ook ontbreken.</summary>
+    public bool HasHeartRate { get; }
 
     public double DistanceMeters => _distance.Length == 0 ? 0 : _distance[^1];
 
@@ -99,6 +103,33 @@ public sealed class Track
     /// <summary>Het stuk tussen twee afstanden langs het spoor.</summary>
     public IReadOnlyList<TrackPoint> Between(double from, double to) =>
         [PointAt(from), .. Points.Where((_, i) => _distance[i] > from && _distance[i] < to), PointAt(to)];
+
+    /// <summary>De loop in even lange stukjes, voor een grafiek met tempo, hoogte en hartslag.</summary>
+    /// <param name="count">Zoveel stukjes.</param>
+    public IReadOnlyList<RunSample> Profile(int count)
+    {
+        // Over een korter stuk zegt het verschil tussen twee GPS-punten meer over de ruis dan over de loper.
+        const double minWindow = 100;
+        if (DistanceMeters < minWindow)
+        {
+            return [];
+        }
+
+        var length = DistanceMeters / count;
+        var half = Math.Max(length, minWindow) / 2;
+        return [.. Enumerable.Range(0, count).Select(i => Sample(i * length, (i + 1) * length))];
+
+        RunSample Sample(double from, double to)
+        {
+            var middle = (from + to) / 2;
+            var (start, end) = (Math.Max(0, middle - half), Math.Min(DistanceMeters, middle + half));
+            var moving = TimeSpan.FromSeconds(HasTime ? ValueAt(_moving, end) - ValueAt(_moving, start) : 0);
+            var beats = HasHeartRate
+                ? Points.Skip(FirstIndexAtOrAfter(start)).Take(FirstIndexAtOrAfter(end) - FirstIndexAtOrAfter(start) + 1).Select(p => (double?)p.HeartRate).Average()
+                : null;
+            return new RunSample(from, to, Paces.PerKilometer(end - start, moving), PointAt(middle).Elevation, beats is { } beat ? (int)Math.Round(beat) : null);
+        }
+    }
 
     /// <summary>Kilometertijden in beweegtijd. Een laatste stukje korter dan 50 meter vervalt.</summary>
     public IReadOnlyList<Split> Splits(double every = 1000)

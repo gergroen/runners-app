@@ -21,11 +21,13 @@ public sealed class LocalStore(IJSRuntime js)
     private readonly Lazy<Task<IJSObjectReference>> _module =
         new(() => js.InvokeAsync<IJSObjectReference>("import", "./js/storage.js").AsTask());
 
-    public async Task<IReadOnlyList<T>> GetAllAsync<T>(string store, JsonTypeInfo<T> type)
-    {
-        var values = await RunAsync("Lezen", m => m.InvokeAsync<string[]>("getAll", store));
-        return [.. values.Select(v => JsonSerializer.Deserialize(v, type)!)];
-    }
+    /// <summary>Roept <c>OnChangedElsewhere</c> aan als een ander tabblad iets bewaart of wist.</summary>
+    public async Task ListenAsync<T>(DotNetObjectReference<T> listener)
+        where T : class =>
+        await (await _module.Value).InvokeVoidAsync("listen", listener);
+
+    public async Task<T[]> GetAllAsync<T>(string store, JsonTypeInfo<T[]> type) =>
+        JsonSerializer.Deserialize(await RunAsync("Lezen", m => m.InvokeAsync<byte[]>("getAll", store)), type)!;
 
     public async Task<T?> GetAsync<T>(string store, string key, JsonTypeInfo<T> type)
         where T : class =>

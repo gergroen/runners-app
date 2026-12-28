@@ -44,6 +44,29 @@
         {
             <p class="notes">@notes</p>
         }
+        @if (_planned is not null || _shoe is not null)
+        {
+            <section class="card">
+                <dl class="facts">
+                    @if (_planned is not null)
+                    {
+                        <div><dt>Gepland</dt><dd><a href="gepland/@_planned.Id">@_planned.Name</a>@(TrainingWeek is { } week ? $", {week}" : "")</dd></div>
+                    }
+                    @if (_shoe is not null)
+                    {
+                        <div><dt>Schoenen</dt><dd><a href="schoenen">@_shoe.Name</a></dd></div>
+                    }
+                </dl>
+            </section>
+        }
+        @if (activity.Blocks is { Count: > 0 } blocks)
+        {
+            <BlockResults Blocks="blocks" />
+        }
+        @if (_track is not null)
+        {
+            <RunCharts Track="_track" HeartRate="activity.HeartRate" />
+        }
         @if (activity.BestEfforts.Count > 0)
         {
             <Fold Title="Snelste tijden" Summary="@Describe(activity.BestEfforts[^1])">
@@ -117,7 +140,11 @@ else if (_loaded)
     private ShareCard? _cardWithRoute;
     private IReadOnlyList<Split> _splits = [];
     private List<PersonalRecord> _records = [];
+    private PlannedRun? _planned;
+    private Shoe? _shoe;
     private string? _error;
+
+    private string? TrainingWeek => _planned?.Training is { } step ? $"week {step.Week} van je trainingsplan" : null;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -127,6 +154,8 @@ else if (_loaded)
             _track = activity.HasTrack ? await Data.GetTrackAsync(Id) : null;
             _splits = _track?.Splits() ?? [];
             _records = [.. Statistics.Records(await Data.GetActivitiesAsync()).Where(r => r.Activity.Id == Id)];
+            _planned = (await Data.GetPlannedRunsAsync()).FirstOrDefault(r => r.ActivityId == Id);
+            _shoe = activity.ShoeId is null ? null : (await Data.GetShoesAsync()).FirstOrDefault(s => s.Id == activity.ShoeId);
             _card = ShareCard.ForActivity(activity, route: null);
             _cardWithRoute = _track is null ? null : ShareCard.ForActivity(activity, _track);
         }

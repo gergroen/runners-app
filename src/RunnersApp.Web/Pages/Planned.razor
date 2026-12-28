@@ -6,7 +6,10 @@
 
 <div class="page">
     <h1 tabindex="-1">Geplande lopen</h1>
-    <div class="row"><a class="button" href="gepland/nieuw">Loop plannen</a></div>
+    <div class="row">
+        <a class="button" href="gepland/nieuw">Loop plannen</a>
+        <a class="button quiet" href="trainingsplan">Trainingsplan</a>
+    </div>
     @if (_runs is not null)
     {
         var (past, coming) = (_runs.Where(IsPast).Reverse().ToList(), _runs.Where(r => !IsPast(r)).ToList());
@@ -16,7 +19,14 @@
         }
         else
         {
-            <PlannedRunList Runs="coming" Today="Data.Today" />
+            <PlannedRunList Runs="coming.Take(Shown)" Today="Data.Today" />
+            @if (coming.Count > Shown)
+            {
+                <details>
+                    <summary>Later (@(coming.Count - Shown))</summary>
+                    <PlannedRunList Runs="coming.Skip(Shown)" Today="Data.Today" />
+                </details>
+            }
         }
         @if (past.Count > 0)
         {
@@ -29,6 +39,9 @@
 </div>
 
 @code {
+    /// <summary>Een trainingsplan zet er tientallen klaar; het gaat om de eerste.</summary>
+    private const int Shown = 5;
+
     private IReadOnlyList<PlannedRun>? _runs;
 
     protected override async Task OnInitializedAsync() => _runs = await Data.GetPlannedRunsAsync();

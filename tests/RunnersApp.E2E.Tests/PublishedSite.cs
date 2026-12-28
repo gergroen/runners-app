@@ -24,6 +24,16 @@ public sealed class PublishedSite : IAsyncLifetime
 
     public IBrowser Browser { get; private set; } = null!;
 
+    /// <summary>Anders is het WebKit, de motor van Safari.</summary>
+    public bool IsChromium => Browser.BrowserType.Name == BrowserType.Chromium;
+
+    /// <summary>De WebKit van Playwright mist op sommige systemen onderdelen die Safari zelf wel heeft.</summary>
+    public bool HasSound { get; private set; }
+
+    public bool HasLockScreen { get; private set; }
+
+    public bool HasDateField { get; private set; }
+
     public string Url { get; private set; } = "";
 
     public async ValueTask InitializeAsync()
@@ -61,11 +71,19 @@ public sealed class PublishedSite : IAsyncLifetime
         Url = $"http://localhost:{new Uri(_server.Urls.Single()).Port}{BasePath}/";
 
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new()
-        {
-            // Lokaal bijvoorbeeld msedge, dan hoeft er geen aparte browser te worden gedownload.
-            Channel = Environment.GetEnvironmentVariable("E2E_BROWSER_CHANNEL"),
-        });
+        Browser = Environment.GetEnvironmentVariable("E2E_BROWSER") == BrowserType.Webkit
+            ? await _playwright.Webkit.LaunchAsync()
+            : await _playwright.Chromium.LaunchAsync(new()
+            {
+                // Lokaal bijvoorbeeld msedge, dan hoeft er geen aparte browser te worden gedownload.
+                Channel = Environment.GetEnvironmentVariable("E2E_BROWSER_CHANNEL"),
+            });
+
+        var page = await Browser.NewPageAsync();
+        HasSound = await page.EvaluateAsync<bool>("'AudioContext' in window");
+        HasLockScreen = await page.EvaluateAsync<bool>("'MediaSession' in window");
+        HasDateField = await page.EvaluateAsync<bool>("Object.assign(document.createElement('input'), { type: 'datetime-local' }).type === 'datetime-local'");
+        await page.CloseAsync();
     }
 
     public async ValueTask DisposeAsync()

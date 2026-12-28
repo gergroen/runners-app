@@ -1,3 +1,5 @@
+using RunnersApp.Core.Intervals;
+
 namespace RunnersApp.Core.Activities;
 
 public enum ActivityType
@@ -49,6 +51,12 @@ public sealed record Activity
     public bool HasTrack { get; init; }
 
     public IReadOnlyList<BestEffort> BestEfforts { get; init; } = [];
+
+    /// <summary>Hoe elk blok van het intervalschema ging, als de loper er een liep.</summary>
+    public IReadOnlyList<BlockResult>? Blocks { get; init; }
+
+    /// <summary>Op welke schoenen, als de loper dat bijhoudt.</summary>
+    public Guid? ShoeId { get; init; }
 
     public DateOnly Date => DateOnly.FromDateTime(StartedAt.DateTime);
 

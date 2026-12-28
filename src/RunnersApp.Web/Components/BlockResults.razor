@@ -1,0 +1,52 @@
+@* Hoe elk blok van een intervalschema ging. *@
+<Fold Title="Blokken" Summary="@Summary">
+    <table>
+        <thead><tr><th scope="col">Blok</th><th scope="col">Tijd</th><th scope="col">Afstand</th><th scope="col">Tempo</th>@if (HasTarget)
+            {<th scope="col">Doel</th>}</tr></thead>
+        <tbody>
+            @foreach (var (name, block) in Named())
+            {
+                <tr class="@(block.Kind == BlockKind.Fast ? null : "muted")">
+                    <td>@name</td>
+                    <td>@Dutch.Duration(block.Duration)</td>
+                    <td>@Dutch.Meters(block.Meters)</td>
+                    <td>@Short(block.Pace)</td>
+                    @if (HasTarget)
+                    {
+                        <td>@(block.Target is { } target ? Short(target) : "")</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="muted small">Tempo is per kilometer. Bij korte blokken zit de GPS er al gauw een paar procent naast.</p>
+</Fold>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<BlockResult> Blocks { get; set; } = [];
+
+    private bool HasTarget => Blocks.Any(b => b.Target is not null);
+
+    /// <summary>Waar het om ging: de snelle blokken samen.</summary>
+    private string Summary
+    {
+        get
+        {
+            var fast = Blocks.Where(b => b.Kind == BlockKind.Fast).ToList();
+            return fast.Count == 0
+                ? Dutch.Count(Blocks.Count, "blok", "blokken")
+                : $"tempo gemiddeld {Dutch.Pace(Paces.PerKilometer(fast.Sum(b => b.Meters), TimeSpan.FromSeconds(fast.Sum(b => b.Duration.TotalSeconds))))}";
+        }
+    }
+
+    private IEnumerable<(string Name, BlockResult Block)> Named()
+    {
+        var number = 0;
+        foreach (var block in Blocks)
+        {
+            yield return (block.Kind == BlockKind.Fast ? $"{block.Kind.Name()} {++number}" : block.Kind.Name(), block);
+        }
+    }
+
+    private static string Short(TimeSpan? pace) => Dutch.Pace(pace).Split(' ')[0];
+}

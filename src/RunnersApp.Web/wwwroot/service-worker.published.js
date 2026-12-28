@@ -45,7 +45,17 @@ function onFetch(event) {
   } else if (request.method === 'GET' && url.href.startsWith(baseUrl)) {
     event.respondWith(fromCache(request, url));
   } else if (request.method === 'GET' && url.href.startsWith('https://service.pdok.nl/brt/') && request.destination === 'image') {
-    event.respondWith(caches.match(url.href, { cacheName: 'offline-map' }).then(saved => saved ?? fetch(request)).catch(() => Response.error()));
+    event.respondWith(mapImage(request, url));
+  }
+}
+
+async function mapImage(request, url) {
+  const saved = address => caches.match(address, { cacheName: 'offline-map' });
+  try {
+    return await saved(url.href) ?? await fetch(request);
+  } catch {
+    // Een omgeving die met een oudere app bewaard is, heeft de kaart nog in kleur.
+    return await saved(url.href.replace('/grijs/', '/standaard/')) ?? Response.error();
   }
 }
 

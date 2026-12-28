@@ -17,7 +17,21 @@
             <h1 tabindex="-1">@run.Name</h1>
             <p class="muted">@Dutch.DateTime(run.StartsAt)@(briefing.HasEstimate ? $", klaar rond {Dutch.Time(briefing.EndsAt)}" : "")</p>
         </div>
-        @if (IsPast)
+        @if (run.IsDone)
+        {
+            <div class="message row between">
+                @if (_activity is not null)
+                {
+                    <a href="activiteiten/@_activity.Id">Gelopen: @Dutch.Kilometers(_activity.DistanceMeters) in @Dutch.Duration(_activity.Duration)</a>
+                }
+                else
+                {
+                    <span>Gelopen</span>
+                }
+                <button class="button quiet" type="button" @onclick="ReleaseAsync">Toch niet deze</button>
+            </div>
+        }
+        else if (IsPast)
         {
             <p class="message">Deze loop is geweest. Nog een keer? Kies bij Aanpassen een nieuw moment.</p>
         }
@@ -31,12 +45,27 @@
         }
         @if (!IsPast)
         {
-            <div class="row"><a class="button" href="@RunUrl">Loop starten</a></div>
+            <div class="row">
+                <a class="button" href="opnemen?gepland=@run.Id">Loop starten</a>
+                <button class="button quiet" type="button" @onclick="DownloadCalendarAsync">In je agenda</button>
+            </div>
         }
-        @if (run.Place is not null || briefing.Route is not null || briefing.Plan is not null)
+        @if (run.Advice is not null || run.Meters is not null || run.Place is not null || briefing.Route is not null || briefing.Plan is not null)
         {
-            <section class="card">
+            <section class="card stack">
+                @if (run.Advice is not null)
+                {
+                    <p>@run.Advice</p>
+                }
                 <dl class="facts">
+                    @if (run.Training is { } training && TrainingPlan.Find(training.Key) is { } program)
+                    {
+                        <div><dt>Plan</dt><dd><a href="trainingsplan">@program.Name</a>, week @training.Week van @program.Weeks.Count</dd></div>
+                    }
+                    @if (run.Meters is { } meters && briefing.Route is null)
+                    {
+                        <div><dt>Afstand</dt><dd>@Dutch.Kilometers(meters, meters % 1000 == 0 ? 0 : 1)</dd></div>
+                    }
                     @if (run.Place is not null)
                     {
                         <div><dt>Start</dt><dd>@run.Place</dd></div>
@@ -47,7 +76,16 @@
                     }
                     @if (briefing.Plan is { } plan)
                     {
-                        <div><dt>Schema</dt><dd><a href="schemas/@plan.Id">@plan.Name</a>: @plan.Describe()</dd></div>
+                        <div>
+                            <dt>Schema</dt>
+                            <dd>
+                                @if (run.Plan is null)
+                                {
+                                    <a href="schemas/@plan.Id">@plan.Name</a><text>: </text>
+                                }
+                                @plan.Describe()
+                            </dd>
+                        </div>
                     }
                 </dl>
             </section>
@@ -76,6 +114,9 @@ else if (_loaded)
 }
 
 @code {
+    /// <summary>Zo lang van tevoren waarschuwt je agenda: tijd om te eten en je om te kleden.</summary>
+    internal static readonly TimeSpan Reminder = TimeSpan.FromMinutes(60);
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     [Parameter]
@@ -84,6 +125,7 @@ else if (_loaded)
     private Timer? _timer;
     private bool _loaded;
     private PlannedRun? _run;
+    private Activity? _activity;
     private SavedRoute? _route;
     private Track? _track;
     private IntervalPlan? _plan;
@@ -97,15 +139,6 @@ else if (_loaded)
 
     private bool IsPast => _run!.IsPast(Time.GetUtcNow());
 
-    private string RunUrl
-    {
-        get
-        {
-            string?[] choices = [_briefing!.Route is null ? null : $"route={_run!.RouteId}", _plan is null ? null : $"schema={_plan.Id}"];
-            var query = string.Join('&', choices.Where(c => c is not null));
-            return query.Length == 0 ? "opnemen" : $"opnemen?{query}";
-        }
-    }
 
     private string ShareNote
     {
@@ -134,7 +167,8 @@ else if (_loaded)
         {
             _route = _run.RouteId is { } route ? await Data.GetRouteAsync(route) : null;
             _track = _route is { HasTrack: true } ? await Data.GetTrackAsync(_route.Id) : null;
-            _plan = (await Data.GetPlansAsync()).FirstOrDefault(p => p.Id == _run.PlanId);
+            _activity = _run.ActivityId is { } activity ? await Data.GetActivityAsync(activity) : null;
+            _plan = _run.FindPlan(await Data.GetPlansAsync());
             _paces = await Data.GetPacesAsync();
             await Weather.ReadSettingAsync();
             Brief();
@@ -193,6 +227,26 @@ else if (_loaded)
         if (view.InNetherlands)
         {
             _pictures = await Maps.GetPicturesAsync(view);
+        }
+    }
+
+    private async Task DownloadCalendarAsync()
+    {
+        var entry = CalendarEntry.For(_run!, _plan, _briefing!.RouteName, _briefing.Route?.DistanceMeters, _paces);
+        await Device.DownloadAsync("loop.ics", CalendarFile.MediaType, CalendarFile.Write([entry], Reminder, Time.GetUtcNow()));
+    }
+
+    /// <summary>De app koppelde een loop die er niet bij hoort.</summary>
+    private async Task ReleaseAsync()
+    {
+        try
+        {
+            await Data.SavePlannedRunsAsync(_run! with { ActivityId = null });
+            await OnParametersSetAsync();
+        }
+        catch (StorageException e)
+        {
+            _error = e.Message;
         }
     }
 

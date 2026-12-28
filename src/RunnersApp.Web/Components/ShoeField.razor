@@ -1,0 +1,47 @@
+@* Met welke schoenen de loop was. Wie geen schoenen bijhoudt, ziet niets. *@
+@inject RunnersData Data
+
+@if (_shoes.Count > 0)
+{
+    <label class="field">
+        <span>Schoenen</span>
+        <select value="@Value" @onchange="@(e => ValueChanged.InvokeAsync(Guid.TryParse(e.Value as string, out var id) ? id : null))">
+            <option value="">Geen</option>
+            @foreach (var shoe in _shoes)
+            {
+                <option value="@shoe.Id">@shoe.Name</option>
+            }
+        </select>
+    </label>
+}
+
+@code {
+    private IReadOnlyList<Shoe> _shoes = [];
+    private bool _hasPicked;
+
+    /// <summary>Alle paren. De pagina haalt ze op voordat hij iets laat zien, anders schuift de rest van het formulier op.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Shoe> All { get; set; } = [];
+
+    [Parameter] public Guid? Value { get; set; }
+
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+
+    /// <summary>Kies vast de schoenen van de vorige loop, bij een loop die nog bewaard moet worden.</summary>
+    [Parameter] public bool PickLatest { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Een oud paar blijft staan bij de loop waar het bij hoort.
+        _shoes = [.. All.Where(s => !s.IsRetired || s.Id == Value)];
+        if (_hasPicked || _shoes.Count == 0)
+        {
+            return;
+        }
+
+        _hasPicked = true;
+        if (PickLatest && Value is null && Shoe.Latest(await Data.GetActivitiesAsync(), All) is { } latest)
+        {
+            await ValueChanged.InvokeAsync(latest);
+        }
+    }
+}

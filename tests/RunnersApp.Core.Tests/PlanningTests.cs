@@ -230,6 +230,97 @@ public class PlanningTests
     public void Days_away_reads_naturally(int day, string expected) =>
         Assert.Equal(expected, Dutch.DaysAway(new DateOnly(2026, 12, day), new DateOnly(2026, 12, 26)));
 
+    [Theory]
+    [InlineData("2026-12-23T12:00", "Vanavond 19:00 | Morgenochtend 08:00 | Morgenavond 19:00 | Zondagochtend 10:00")]
+    [InlineData("2026-12-23T18:45", "Morgenochtend 08:00 | Morgenavond 19:00 | Zondagochtend 10:00")]
+    [InlineData("2026-12-26T12:00", "Vanavond 19:00 | Morgenochtend 08:00 | Morgenavond 19:00")]
+    [InlineData("2026-12-27T07:00", "Vanavond 19:00 | Morgenochtend 08:00 | Morgenavond 19:00 | Zondagochtend 10:00")]
+    public void Quick_choices_are_still_to_come(string now, string expected) =>
+        Assert.Equal(expected, string.Join(" | ", QuickStart.For(DateTime.Parse(now, System.Globalization.CultureInfo.InvariantCulture)).Select(q => $"{q.Label} {q.Time}")));
+
+    [Fact]
+    public void Run_belongs_to_the_planned_run_closest_in_time()
+    {
+        var morning = new PlannedRun { Id = Guid.CreateVersion7(), Name = "Ochtend", StartsAt = Utc(12, 27, 8) };
+        var noon = morning with { Id = Guid.CreateVersion7(), Name = "Middag", StartsAt = Utc(12, 27, 13) };
+
+        Assert.Equal("Ochtend", PlannedRun.Match([noon, morning], Utc(12, 27, 10))!.Name);
+        Assert.Equal("Middag", PlannedRun.Match([noon, morning], Utc(12, 27, 11))!.Name);
+        Assert.Null(PlannedRun.Match([noon, morning], Utc(12, 27, 17)));
+
+        var done = morning with { ActivityId = Guid.CreateVersion7() };
+        Assert.True(done.IsPast(Utc(12, 27, 7)));
+        Assert.Null(PlannedRun.Match([done], Utc(12, 27, 8)));
+    }
+
+    [Fact]
+    public void Calendar_file_follows_the_standard()
+    {
+        var run = new PlannedRun { Id = Guid.Parse("0193e1a0-0000-7000-8000-000000000000"), Name = "Lange duurloop; rustig, met de héle club en iedereen die mee wil lopen", StartsAt = new DateTimeOffset(2026, 12, 27, 10, 0, 0, Winter), Place = "Station" };
+
+        var text = CalendarFile.Write([CalendarEntry.For(run, Tempo, "Rondje", 10_000, Paces)], TimeSpan.FromHours(1), Utc(12, 26, 12));
+
+        var lines = text.Split("\r\n");
+        Assert.All(lines, l => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(l), 0, 75));
+        Assert.DoesNotContain("\n", text.Replace("\r\n", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        var unfolded = text.Replace("\r\n ", "", StringComparison.Ordinal);
+        Assert.Contains("DTSTART:20261227T090000Z\r\nDTEND:20261227T095600Z\r\n", unfolded, StringComparison.Ordinal);
+        Assert.Contains("SUMMARY:Lange duurloop\\; rustig\\, met de héle club en iedereen die mee wil lopen\r\n", unfolded, StringComparison.Ordinal);
+        Assert.Contains("LOCATION:Station\r\n", unfolded, StringComparison.Ordinal);
+        Assert.Contains("DESCRIPTION:Route: Rondje\\, 10\\,0 km\\nSchema: Tempoblokken\\, warming-up", unfolded, StringComparison.Ordinal);
+        Assert.Contains("TRIGGER:-PT60M\r\n", unfolded, StringComparison.Ordinal);
+        Assert.EndsWith("END:VEVENT\r\nEND:VCALENDAR\r\n", unfolded, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Training_plans_are_complete_and_build_up_gently()
+    {
+        Assert.All(TrainingPlan.All, plan =>
+        {
+            Assert.All(plan.Weeks, w => Assert.Equal(plan.RunsPerWeek, w.Count));
+            Assert.All(plan.Weeks.SelectMany(w => w), r => Assert.True(r.Plan is { IsValid: true } ^ r.Meters is > 0, r.Name));
+            Assert.Null(plan.CheckDays([.. TrainingPlan.UsualDays]));
+            Assert.Equal("Kies 3 dagen; je hebt er nu 1.", plan.CheckDays([DayOfWeek.Monday]));
+
+            // Geen week vraagt opeens veel meer dan de zwaarste ervoor.
+            List<double> minutes = [.. plan.Weeks.Select(w => w.Sum(r => PlannedRun.Estimate(r.Plan, r.Meters, Paces).TotalMinutes))];
+            for (var i = 1; i < minutes.Count; i++)
+            {
+                Assert.InRange(minutes[i] / minutes.Take(i).Max(), 0.5, 1.2);
+            }
+        });
+    }
+
+    [Fact]
+    public void Training_plan_is_put_on_the_chosen_days()
+    {
+        // Zelf gemaakt: de naam van een echte tijdzone verschilt per systeem.
+        var summer = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date,
+            DateTime.MaxValue.Date,
+            TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 10, 5, DayOfWeek.Sunday));
+        var zone = TimeZoneInfo.CreateCustomTimeZone("nl", Winter, "nl", "nl", "nl", [summer]);
+        var plan = TrainingPlan.Find("5km")!;
+
+        // Woensdag 11 maart 2026: dinsdag is al geweest, dus de eerste week begint op maandag 16 maart.
+        var runs = plan.Schedule([DayOfWeek.Sunday, DayOfWeek.Tuesday, DayOfWeek.Thursday], new TimeOnly(19, 0), Utc(3, 11, 12), zone);
+
+        Assert.Equal(27, runs.Count);
+        Assert.Equal(new DateTimeOffset(2026, 3, 17, 19, 0, 0, Winter), runs[0].StartsAt);
+        Assert.Equal([DayOfWeek.Tuesday, DayOfWeek.Thursday, DayOfWeek.Sunday], runs.Take(3).Select(r => r.StartsAt.DayOfWeek));
+
+        // Vanaf 29 maart geldt de zomertijd: het blijft 7 uur 's avonds.
+        Assert.Equal(new DateTimeOffset(2026, 3, 31, 19, 0, 0, TimeSpan.FromHours(2)), runs[6].StartsAt);
+        Assert.Single(runs.Select(r => r.Training!.Id).Distinct());
+        Assert.Equal([1, 1, 1, 2], runs.Take(4).Select(r => r.Training!.Week));
+        Assert.All(runs, r => Assert.True(r.IsValid));
+
+        // Op maandag begint hij dezelfde week nog.
+        Assert.Equal(new DateOnly(2026, 3, 10), DateOnly.FromDateTime(plan.Schedule([.. TrainingPlan.UsualDays], new TimeOnly(19, 0), Utc(3, 9, 12), zone)[0].StartsAt.DateTime));
+    }
+
     private static RunBriefing Brief(bool withWeather)
     {
         var track = new Track([new(Amsterdam.Latitude, Amsterdam.Longitude), new(Amsterdam.Latitude + (5_000 / 111_195d), Amsterdam.Longitude)]);

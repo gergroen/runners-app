@@ -1,5 +1,6 @@
 using Microsoft.JSInterop;
 using RunnersApp.Core.Activities;
+using RunnersApp.Core.Formatting;
 using RunnersApp.Core.Intervals;
 using RunnersApp.Core.Routes;
 using RunnersApp.Core.Sharing;
@@ -10,6 +11,21 @@ namespace RunnersApp.Web.Services;
 
 /// <summary>De route die de loper tijdens een opname volgt.</summary>
 public sealed record FollowedRoute(Guid Id, string Name, RouteFollower Follower);
+
+/// <summary>Hoe de loper een nieuwe loop begint.</summary>
+/// <param name="Plan">Het schema met fluitje.</param>
+/// <param name="ScheduleOnly">Loop alleen het schema, zonder GPS en zonder iets te bewaren.</param>
+/// <param name="Route">De route om te volgen.</param>
+/// <param name="AutoPause">Zet de klok stil als de loper stilstaat. Met een schema telt altijd de klok.</param>
+/// <param name="GoalMeters">Hoe ver de loper wil lopen, als er geen route is.</param>
+/// <param name="PlannedRunId">De geplande loop die dit is.</param>
+public sealed record RunStart(
+    IntervalPlan? Plan = null,
+    bool ScheduleOnly = false,
+    FollowedRoute? Route = null,
+    bool AutoPause = false,
+    double? GoalMeters = null,
+    Guid? PlannedRunId = null);
 
 /// <summary>De lopende opname, of een schema dat zonder opname loopt. Leeft buiten de pagina, zodat je tijdens het lopen kunt rondkijken.</summary>
 public sealed class RecordingSession(Device device, RunnersData data, TimeProvider time) : IDisposable
@@ -22,6 +38,10 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     private DotNetObjectReference<RecordingSession>? _self;
     private DateTimeOffset _lastDraft;
     private ITimer? _blockTimer;
+    private Guid? _plannedRunId;
+
+    /// <summary>Zoveel kilometers heeft de stem al genoemd.</summary>
+    private int _spokenKilometers;
 
     public event Action? Changed;
 
@@ -32,6 +52,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     /// <summary>De route om te volgen, als de loper er een koos.</summary>
     public FollowedRoute? Route { get; private set; }
+
+    /// <summary>Hoe ver de loper wil lopen, als er geen route is.</summary>
+    public double? GoalMeters { get; private set; }
 
     /// <summary>De groep waarmee de loper loopt. Dan telt de klok: pauzeren en overslaan kan niet.</summary>
     public GroupRun? Group { get; private set; }
@@ -59,9 +82,18 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     /// <summary>De browser hield het laatste fluitje tegen.</summary>
     public bool IsMuted { get; private set; }
 
+    /// <summary>De telefoon wil het scherm niet aanhouden, bijvoorbeeld omdat de batterij bijna leeg is.</summary>
+    public bool MayScreenTurnOff { get; private set; }
+
     public bool IsActive => Recorder is not null;
 
+    /// <summary>De loper is onderweg, dus niet gepauzeerd en niet klaar.</summary>
+    public bool IsRunning => Recorder is { State: RecorderState.Running };
+
     public TimeSpan ActiveTime => Recorder?.ActiveTime(time.GetUtcNow()) ?? TimeSpan.Zero;
+
+    /// <summary>Het tempo van dit moment, of <c>null</c> als dat niet te zeggen is.</summary>
+    public TimeSpan? CurrentPace => Recorder?.CurrentPace(time.GetUtcNow());
 
     private DotNetObjectReference<RecordingSession> Self => _self ??= DotNetObjectReference.Create(this);
 
@@ -96,7 +128,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     public Task JoinAsync(GroupRun group, bool record)
     {
         Group = group;
-        return StartAsync(group.Plan, scheduleOnly: !record, RouteOf(group));
+        return StartAsync(new RunStart(group.Plan, ScheduleOnly: !record, RouteOf(group)));
     }
 
     /// <summary>Maakt van het lopende schema een groepsloop.</summary>
@@ -130,18 +162,19 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         Changed?.Invoke();
     }
 
-    /// <param name="plan">Schema voor een nieuwe opname; bij verdergaan telt het schema dat al loopt.</param>
-    /// <param name="scheduleOnly">Loop alleen het schema, zonder GPS en zonder iets te bewaren.</param>
-    /// <param name="route">Route om te volgen bij een nieuwe opname.</param>
-    public async Task StartAsync(IntervalPlan? plan = null, bool scheduleOnly = false, FollowedRoute? route = null)
+    /// <summary>Begint een nieuwe loop, of gaat verder met de loop die er al is. Dan telt <paramref name="run"/> niet.</summary>
+    public async Task StartAsync(RunStart? run = null)
     {
         var isNew = Recorder is null;
         if (Recorder is null)
         {
-            Recorder = new RunRecorder();
-            Intervals = plan is null ? null : new IntervalProgress(plan);
-            ScheduleOnly = scheduleOnly && plan is not null;
-            Route = ScheduleOnly ? null : route;
+            run ??= new RunStart();
+            Recorder = new RunRecorder { AutoPause = run is { AutoPause: true, Plan: null } };
+            Intervals = run.Plan is null ? null : new IntervalProgress(run.Plan);
+            ScheduleOnly = run is { ScheduleOnly: true, Plan: not null };
+            Route = ScheduleOnly ? null : run.Route;
+            GoalMeters = ScheduleOnly || Route is not null ? null : run.GoalMeters;
+            (_plannedRunId, _spokenKilometers) = (run.PlannedRunId, 0);
         }
 
         var now = time.GetUtcNow();
@@ -166,7 +199,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         }
         else if (ScheduleOnly)
         {
-            await device.KeepAwakeAsync();
+            await device.KeepAwakeAsync(Self);
         }
         else
         {
@@ -193,6 +226,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         // Eerst bewaren: vanaf hier mag de app elk moment worden weggeveegd.
         await SaveDraftAsync();
         await device.StopWatchingAsync();
+        MayScreenTurnOff = false;
         Changed?.Invoke();
     }
 
@@ -211,8 +245,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             return false;
         }
 
-        Recorder = RunRecorder.Restore(TrackCodec.Decode(draft.Track), draft.Active);
-        Group = draft.Group;
+        var autoPause = draft is { Intervals: null, Group: null } && !(await data.GetSettingsAsync()).KeepClockRunning;
+        Recorder = RunRecorder.Restore(TrackCodec.Decode(draft.Track), draft.Active, autoPause);
+        (Group, GoalMeters, _plannedRunId, _spokenKilometers) = (draft.Group, draft.GoalMeters, draft.PlannedRunId, Recorder.Kilometers.Count);
         if (draft.Intervals is { } intervals)
         {
             Intervals = new IntervalProgress(intervals);
@@ -229,9 +264,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         }
 
         Route = (draft.RouteId is { } id ? await LoadRouteAsync(id) : null) ?? RouteOf(Group);
+        Position = Recorder.PointCount > 0 ? Recorder.Points[^1] : null;
         if (Route is not null && !ScheduleOnly)
         {
-            Position = Recorder.PointCount > 0 ? Recorder.Points[^1] : null;
             foreach (var point in Recorder.Points)
             {
                 Route.Follower.Update(point);
@@ -249,7 +284,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
             : null;
 
     /// <returns>De bewaarde activiteit, of <c>null</c> als er te weinig is gemeten.</returns>
-    public async Task<Activity?> FinishAsync(string title, ActivityType type)
+    public async Task<Activity?> FinishAsync(string title, ActivityType type, Guid? shoeId)
     {
         if (Recorder is null)
         {
@@ -266,9 +301,11 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         // De klok van de loper telt: ook tijd waarin de GPS even niets doorgaf.
         var activity = ActivityFactory.FromTrack(track, title, type, ActivitySource.Recorded, TimeZoneInfo.Local) with
         {
-            Duration = Recorder.ActiveTime(time.GetUtcNow()),
+            Duration = ActiveTime,
+            Blocks = Intervals?.Results(ActiveTime, Recorder.DistanceMeters) is { Count: > 0 } blocks ? blocks : null,
+            ShoeId = shoeId,
         };
-        await data.SaveRecordingAsync(activity, track);
+        await data.SaveRecordingAsync(activity, track, _plannedRunId);
         await ResetAsync();
         return activity;
     }
@@ -296,23 +333,21 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
     }
 
     [JSInvokable]
-    public async Task OnPosition(double latitude, double longitude, double accuracy, double? altitude, double timestamp)
+    public async Task OnPosition(double latitude, double longitude, double accuracy, double? altitude, double? speed, double timestamp)
     {
         Problem = null;
         Position = new TrackPoint(latitude, longitude);
-        if (accuracy <= MaxFollowAccuracyMeters && Recorder is { State: RecorderState.Running })
+        if (accuracy <= MaxFollowAccuracyMeters && IsRunning)
         {
             Route?.Follower.Update(Position.Value);
         }
 
-        var added = Recorder?.Add(
-            latitude,
-            longitude,
-            accuracy,
-            altitude,
-            DateTimeOffset.FromUnixTimeMilliseconds((long)timestamp)) ?? false;
+        // Sommige telefoons geven -1 als ze de snelheid niet weten.
+        var fix = new GpsFix(latitude, longitude, accuracy, altitude, speed is >= 0 ? speed : null, DateTimeOffset.FromUnixTimeMilliseconds((long)timestamp));
+        var added = Recorder?.Add(fix, time.GetUtcNow()) ?? false;
         await AdvanceAsync();
         Changed?.Invoke();
+        await SpeakKilometerAsync();
 
         if (added && time.GetUtcNow() - _lastDraft > DraftInterval)
         {
@@ -326,6 +361,14 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         Problem = code == 1
             ? "De app mag je locatie niet gebruiken. Sta locatie toe in de instellingen van je browser."
             : "Even geen GPS-signaal. De opname loopt door zodra je locatie weer bekend is.";
+        Changed?.Invoke();
+    }
+
+    /// <summary>Of het scherm aan blijft. Gaat het uit, dan stopt de GPS; dat wil de loper op tijd weten.</summary>
+    [JSInvokable]
+    public void OnScreenHeld(bool held)
+    {
+        MayScreenTurnOff = !held;
         Changed?.Invoke();
     }
 
@@ -360,8 +403,8 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     private async Task ResetAsync()
     {
-        (Recorder, Intervals, Route, Position, Group) = (null, null, null, null, null);
-        (ScheduleOnly, ScreenOff, Problem, IsMuted, HasLeftGroup) = (false, false, null, false, false);
+        (Recorder, Intervals, Route, GoalMeters, Position, Group) = (null, null, null, null, null, null);
+        (ScheduleOnly, ScreenOff, Problem, IsMuted, HasLeftGroup, MayScreenTurnOff) = (false, false, null, false, false, false);
         ScheduleBlockEnd();
         await device.DisableSoundAsync();
         await device.UnloadTrackAsync();
@@ -378,6 +421,29 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
         await SaveDraftAsync();
         Changed?.Invoke();
+    }
+
+    /// <summary>Zegt de afstand en het tempo als er een kilometer vol is.</summary>
+    private async Task SpeakKilometerAsync()
+    {
+        if (Recorder is not { Kilometers: { } kilometers } || kilometers.Count <= _spokenKilometers)
+        {
+            return;
+        }
+
+        _spokenKilometers = kilometers.Count;
+        try
+        {
+            if (!(await data.GetSettingsAsync()).MuteKilometers)
+            {
+                var last = kilometers.Count > 1 ? kilometers[^1] - kilometers[^2] : kilometers[^1];
+                await device.SayAsync(Spoken.Kilometer(kilometers.Count, last, kilometers[^1]));
+            }
+        }
+        catch (Exception e) when (e is StorageException or JSException)
+        {
+            // De stem is een extra; de opname gaat voor.
+        }
     }
 
     /// <summary>De route uit een uitnodiging. Die staat niet tussen de bewaarde routes en heeft dus geen nummer.</summary>
@@ -415,6 +481,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         if (isDone)
         {
             await device.StopWatchingAsync();
+            MayScreenTurnOff = false;
             await DeleteDraftAsync();
         }
         else
@@ -495,7 +562,7 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
         try
         {
             await data.SaveDraftAsync(new RecordingDraft(
-                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff, Route?.Id, Group));
+                TrackCodec.Encode(Recorder.ToTrack()), ActiveTime, time.GetLocalNow(), Intervals?.State, ScheduleOnly, ScreenOff, Route?.Id, Group, _plannedRunId, GoalMeters));
         }
         catch (StorageException e)
         {

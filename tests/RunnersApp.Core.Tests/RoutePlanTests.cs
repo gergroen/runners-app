@@ -260,6 +260,46 @@ public class RoutePlanTests
         Assert.Equal(12 * Block, follower.AlongMeters, 5.0);
     }
 
+    [Theory]
+    [InlineData(3_000, 0)]
+    [InlineData(4_000, 0)]
+    [InlineData(3_000, 1)]
+    public async Task Loop_starts_and_ends_at_the_start_and_has_the_asked_length(double meters, int variant)
+    {
+        var planner = new RoutePlanner(new PathNetwork(LoadAsync));
+
+        var plan = await LoopRoute.SuggestAsync(planner, At(4.5, 5), meters, variant);
+
+        Assert.NotNull(plan);
+        Assert.InRange(plan.Track.DistanceMeters, meters * 0.8, meters * 1.2);
+        Assert.Equal(plan.Stops[0].Position, plan.Stops[^1].Position);
+        Assert.All(plan.Stops, s => Assert.Equal(LegProblem.None, s.Problem));
+
+        // Nergens meteen omkeren: dat is een doodlopend stukje.
+        var points = plan.Track.Points;
+        Assert.DoesNotContain(Enumerable.Range(1, points.Count - 2), i => Geo.Distance(points[i - 1], points[i + 1]) < 0.5);
+    }
+
+    [Fact]
+    public async Task Loop_goes_another_way_when_asked_again()
+    {
+        var planner = new RoutePlanner(new PathNetwork(LoadAsync));
+
+        var first = await LoopRoute.SuggestAsync(planner, At(4.5, 5), 3_000, 0);
+        var second = await LoopRoute.SuggestAsync(planner, At(4.5, 5), 3_000, 1);
+
+        Assert.NotEqual(first!.Track.Points, second!.Track.Points);
+    }
+
+    [Fact]
+    public async Task Loop_is_not_made_where_there_are_no_paths_or_no_internet()
+    {
+        Assert.Null(await LoopRoute.SuggestAsync(new RoutePlanner(new PathNetwork(LoadAsync)), At(500, 500), 5_000, 0));
+
+        var offline = new RoutePlanner(new PathNetwork(_ => throw new MapServiceException("Geen internet")));
+        await Assert.ThrowsAsync<MapServiceException>(() => LoopRoute.SuggestAsync(offline, At(5, 5), 5_000, 0));
+    }
+
     private static TrackPoint At(double row, double column) =>
         new(PdokFiles.South + (row * PdokFiles.Step), PdokFiles.West + (column * PdokFiles.Step));
 
