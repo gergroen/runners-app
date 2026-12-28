@@ -104,7 +104,7 @@ else
                     {
                         @if (!Session.HasLeftGroup)
                         {
-                            <button class="button big" type="button" data-play-track @onclick="() => Session.StartAsync()">Verder</button>
+                            <button class="button big" type="button" data-play-track @onclick="ResumeAsync">Verder</button>
                         }
                         @if (Session.ScheduleOnly)
                         {
@@ -523,7 +523,13 @@ else
         await Session.StartAsync(new RunStart(_plan, ScheduleOnly: !_record, _route, AutoPause: !_settings.KeepClockRunning, _planned?.Meters, _planned?.Id));
 
         // De keuzes maken plaats voor de klok; die staat bovenaan.
-        await _heading.FocusAsync();
+        await Device.ShowTopAsync(_heading);
+    }
+
+    private async Task ResumeAsync()
+    {
+        await Session.StartAsync();
+        await Device.ShowTopAsync(_heading);
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);

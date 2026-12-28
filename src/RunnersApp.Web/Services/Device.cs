@@ -34,6 +34,9 @@ public sealed class Device(IJSRuntime js)
     /// <summary>Wacht tot er niets meer wordt ingedrukt.</summary>
     public async Task WaitForReleaseAsync() => await (await _module.Value).InvokeVoidAsync("released");
 
+    /// <summary>Begint een nieuw scherm bovenaan, met de focus op de kop.</summary>
+    public async Task ShowTopAsync(ElementReference heading) => await (await _module.Value).InvokeVoidAsync("showTop", heading);
+
     /// <summary>Springt naar het eerste veld dat niet klopt.</summary>
     public async Task FocusFirstProblemAsync() => await (await _module.Value).InvokeVoidAsync("focusFirstProblem");
 

@@ -130,6 +130,12 @@ document.addEventListener('click', event => {
 
 document.addEventListener('contextmenu', event => event.target.closest?.('[data-hold]') && event.preventDefault());
 
+// Zelf naar boven: hoe ver een browser scrolt voor de focus verschilt, en Safari bleef onderaan staan.
+export const showTop = heading => {
+  scrollTo(0, 0);
+  heading.focus({ preventScroll: true });
+};
+
 export const focusFirstProblem = () => document.querySelector('[aria-invalid=true]')?.focus();
 
 export const download = (fileName, type, content) => save(new Blob([content], { type }), fileName);

@@ -16,8 +16,13 @@ public sealed partial class AppTests
         await UnfoldAsync("Hulp onderweg");
         await ClickAsync("Stem testen");
         Assert.Equal("3 kilometer. Laatste kilometer: 5 minuten 42. Totaal: 17 minuten 20.", (await SpokenAsync())[^1]);
+
+        // Ook wie onderaan de keuzes op Start tikt, ziet meteen de cijfers.
+        await _page.EvaluateAsync("scrollTo(0, document.documentElement.scrollHeight)");
+        Assert.NotEqual(0, await _page.EvaluateAsync<double>("scrollY"));
         await ClickAsync("Start");
         await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Timer)).ToBeInViewportAsync(new() { Ratio = 1 });
 
         await WalkAsync(seconds: 350, metersPerSecond: 3);
         await Expect(_page.GetByText(new Regex("^1,0[3-6] km$"))).ToBeVisibleAsync();
@@ -35,6 +40,13 @@ public sealed partial class AppTests
         await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
         await HoldPauseAsync();
         await Expect(_page.GetByRole(AriaRole.Navigation)).ToBeVisibleAsync();
+
+        // Verder begint net als Start bovenaan.
+        await _page.EvaluateAsync("scrollTo(0, document.documentElement.scrollHeight)");
+        await ClickAsync("Verder");
+        await Expect(_page.GetByRole(AriaRole.Navigation)).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Timer)).ToBeInViewportAsync(new() { Ratio = 1 });
+        await HoldPauseAsync();
         await _page.GetByLabel("Naam").FillAsync("Met de stem");
         await ClickAsync("Afronden en bewaren");
 
