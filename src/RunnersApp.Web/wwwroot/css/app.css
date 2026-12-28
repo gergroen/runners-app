@@ -14,6 +14,9 @@
   --danger: #b3261e;
   --brand: #0e3d7e;
   --radius: 14px;
+
+  /* Het pijltje van Fold.razor, voor keuzelijsten. Een plaatje kent geen variabelen: de kleur is die van --action. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b64be' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,6 +33,7 @@
     --action: #84b9f3;
     --action-ink: #0b0b0b;
     --danger: #ff8a80;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2384b9f3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
@@ -230,6 +234,8 @@ input[type=text], input[type=datetime-local], input[type=time], select, textarea
   color: var(--ink);
   font: inherit;
 }
+select { appearance: none; padding-right: 2.6rem; background-image: var(--chevron); background-repeat: no-repeat; background-position: right 1rem center; background-size: 20px; text-overflow: ellipsis; cursor: pointer; }
+@media (forced-colors: active) { select { appearance: auto; padding-right: .75rem; background-image: none; } }
 input[type=file] { width: 100%; font: inherit; color: var(--ink-2); }
 ::file-selector-button {
   min-height: 44px;
