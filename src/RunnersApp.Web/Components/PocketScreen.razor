@@ -1,0 +1,32 @@
+@* Zwart en doof voor aanrakingen, zodat de telefoon met het scherm aan in een broekzak kan. *@
+<section class="pocket" aria-label="Broekzak" tabindex="-1" @ref="_screen">
+    <p class="clock" role="timer">@Dutch.Duration(Time)</p>
+    @if (Meters is { } meters)
+    {
+        <p class="clock">@Dutch.Kilometers(meters)</p>
+    }
+    <p>@ChildContent</p>
+    <HoldButton Held="Opened" Milliseconds="1500">Openen</HoldButton>
+</section>
+
+@code {
+    private ElementReference _screen;
+
+    [Parameter, EditorRequired] public TimeSpan Time { get; set; }
+
+    /// <summary>Gelopen afstand, of <c>null</c> als er geen GPS meeloopt.</summary>
+    [Parameter, EditorRequired] public double? Meters { get; set; }
+
+    [Parameter, EditorRequired] public EventCallback Opened { get; set; }
+
+    /// <summary>Wat de loper moet weten voor de telefoon de zak in gaat.</summary>
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _screen.FocusAsync(preventScroll: true);
+        }
+    }
+}

@@ -32,6 +32,9 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 {
     private static readonly TimeSpan DraftInterval = TimeSpan.FromSeconds(15);
 
+    /// <summary>Zo lang staat er onderweg dat de GPS weg was.</summary>
+    private static readonly TimeSpan MissedNotice = TimeSpan.FromMinutes(1);
+
     /// <summary>Een grovere meting zegt niet of je nog op de route zit.</summary>
     private const double MaxFollowAccuracyMeters = 50;
 
@@ -84,6 +87,10 @@ public sealed class RecordingSession(Device device, RunnersData data, TimeProvid
 
     /// <summary>De telefoon wil het scherm niet aanhouden, bijvoorbeeld omdat de batterij bijna leeg is.</summary>
     public bool MayScreenTurnOff { get; private set; }
+
+    /// <summary>Wat er niet gemeten is. Onderweg alleen als het net gebeurd is, daarna weet de loper het wel.</summary>
+    public MissedStretch? Missed =>
+        Recorder?.Missed is { } missed && (!IsRunning || time.GetUtcNow() - missed.NoticedAt < MissedNotice) ? missed : null;
 
     public bool IsActive => Recorder is not null;
 

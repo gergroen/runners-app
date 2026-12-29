@@ -25,8 +25,9 @@ Gratis hardloopapp die ook zonder internet werkt. Je activiteiten, routes en rec
 
 ### Opnemen
 
-Tijdens het lopen is het scherm er alleen voor de loop: grote cijfers, je tempo van dit moment en een kaart. De tabbladen zijn dan weg, en pauzeren doe je door de knop ingedrukt te houden, zodat een mouw of een regendruppel de loop niet stilzet.
+Tijdens het lopen is het scherm er alleen voor de loop: grote cijfers, je tempo van dit moment en een kaart. De tabbladen zijn dan weg, en pauzeren doe je door de knop ingedrukt te houden, zodat een mouw of een regendruppel de loop niet stilzet. De loop vult het hele scherm en de terugknop doet niets, tot je pauzeert.
 
+- **Broekzak**: maakt het scherm zwart en doof voor aanraken, zodat je telefoon met het scherm aan in je zak kan. GPS, fluitje en stem gaan door. Anderhalve seconde drukken op Openen brengt de cijfers terug.
 - **Afstand**: de app telt pas verder als je echt van je plek bent ([RunRecorder.cs](src/RunnersApp.Core/Tracks/RunRecorder.cs)). In een nagerekende loop met gewone GPS-ruis kwam de afstand 1 tot 4 procent te hoog uit, het meest tussen hoge gebouwen.
 - **Automatische pauze**: sta je stil, dan staat de klok stil. Tijdens een intervalschema niet, want dat loopt op de klok. Uitzetten kan onder Hulp onderweg.
 - **Stem**: noemt elke kilometer je tijd. De app gebruikt alleen een Nederlandse stem die op de telefoon zelf staat; andere stemmen sturen de tekst naar een dienst op internet. Heeft je telefoon er geen, dan zie je de keuze niet.
@@ -112,7 +113,9 @@ Klap Loop promoten open voor een afbeelding met alles wat bekend is, om te delen
 
 ### Beperking
 
-Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan; lukt dat niet, dan zegt de app het. Dat geldt ook voor het fluitje van een intervalschema, behalve met de keuze "Ook met scherm op slot". Loop je met een horloge, importeer de loop dan achteraf.
+Een webapp krijgt geen GPS als het scherm uit is. Tijdens een opname blijft het scherm daarom aan; lukt dat niet, dan zegt de app het. Dat geldt ook voor het fluitje van een intervalschema, behalve met de keuze "Ook met scherm op slot". Gebruik daarom Broekzak en niet de aan/uit-knop als je telefoon je zak in gaat. Valt de GPS toch weg, dan zegt de app hoe lang; over dat stuk loopt een rechte lijn. Loop je met een horloge, importeer de loop dan achteraf.
+
+De thuisknop en het overzicht van open apps kan een webapp niet uitzetten. In het hele scherm zijn ze wel verborgen, en op Android kun je de app [vastzetten](https://support.google.com/android/answer/9455138?hl=nl). Een browser vult het scherm alleen vanuit een tik: de eerste keer terug sluit het hele scherm, en de volgende tik op het scherm vult het weer. Niet elke browser kan het hele scherm vullen.
 
 ## Ontwikkelen
 

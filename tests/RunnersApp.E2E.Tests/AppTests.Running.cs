@@ -61,6 +61,78 @@ public sealed partial class AppTests
         await Expect(_page.GetByText(new Regex("^Bij 0,[4-7] km$"))).ToBeVisibleAsync();
     }
 
+    [Fact]
+    public async Task Run_screen_fills_the_display_ignores_back_and_goes_dark_for_a_pocket()
+    {
+        var openen = _page.GetByRole(AriaRole.Button, new() { Name = "Openen" });
+        var pauze = _page.GetByRole(AriaRole.Button, new() { Name = "Pauze" });
+        await FakeWalkAsync();
+        await OpenAsync();
+        await ClickLinkAsync("Opnemen");
+        await ClickAsync("Start");
+        await WalkAsync(seconds: 60, metersPerSecond: 3);
+        await ExpectFilledAsync(true);
+
+        // Terug in de geschiedenis, zoals een veeg op een iPhone, en daarna de knop van Android. Escape is in Chrome dezelfde.
+        await _page.EvaluateAsync("history.back()");
+        await _page.WaitForTimeoutAsync(500);
+        await Expect(pauze).ToBeVisibleAsync();
+        Assert.EndsWith("/opnemen", _page.Url, StringComparison.Ordinal);
+        if (await _page.EvaluateAsync<bool>("'CloseWatcher' in window"))
+        {
+            // Volgens de webstandaard sluit de eerste keer alleen het hele scherm. Een browser zonder venster slaat dat soms over.
+            await _page.Keyboard.PressAsync("Escape");
+            for (var i = 0; i < 3; i++)
+            {
+                await _page.EvaluateAsync("document.querySelector('.hold').classList.remove('refused')");
+                await _page.Keyboard.PressAsync("Escape");
+                await Expect(pauze).ToHaveClassAsync(new Regex("refused"));
+            }
+        }
+
+        // In de broekzak telt de loop door, en doet aanraken niets.
+        var place = (await pauze.BoundingBoxAsync())!;
+        await ClickAsync("Broekzak");
+        await Expect(openen).ToBeVisibleAsync();
+        await Expect(pauze).ToHaveCountAsync(0);
+        await ExpectFilledAsync(true);
+        await _page.Mouse.MoveAsync(place.X + 20, place.Y + 20);
+        await _page.Mouse.DownAsync();
+        await _page.WaitForTimeoutAsync(900);
+        await _page.Mouse.UpAsync();
+        await _page.EvaluateAsync("history.back()");
+        await openen.ClickAsync(new() { Delay = 900 });
+        await WalkAsync(seconds: 60, metersPerSecond: 3);
+        await Expect(_page.GetByRole(AriaRole.Region, new() { Name = "Broekzak" }).GetByText(new Regex("^0,3[4-6] km$"))).ToBeVisibleAsync();
+
+        // Wat eroverheen wrijft is geen vinger die blijft liggen.
+        await openen.HoverAsync();
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(20, 20);
+        await _page.WaitForTimeoutAsync(1_700);
+        await _page.Mouse.UpAsync();
+        await Expect(openen).ToBeVisibleAsync();
+
+        await openen.ClickAsync(new() { Delay = 1_800 });
+        await Expect(pauze).ToBeVisibleAsync();
+        await Expect(openen).ToHaveCountAsync(0);
+        await Expect(Heading("Loop opnemen")).ToBeFocusedAsync();
+        await ExpectFilledAsync(true);
+
+        // De telefoon ging toch op slot: twee minuten zonder GPS.
+        await Expect(_page.GetByText("De GPS was")).ToHaveCountAsync(0);
+        await _page.EvaluateAsync("window.skip(120, 3)");
+        await WalkAsync(seconds: 10, metersPerSecond: 3);
+        await Expect(_page.GetByText(new Regex("^De GPS was 2:0[0-9] weg"))).ToBeVisibleAsync();
+
+        // Gepauzeerd is alles weer gewoon: het hele scherm hoeft niet meer, en terug gaat terug.
+        await HoldPauseAsync();
+        await Expect(_page.GetByText(new Regex("^De GPS was 2:0[0-9] weg"))).ToBeVisibleAsync();
+        await ExpectFilledAsync(false);
+        await _page.EvaluateAsync("history.back()");
+        await Expect(_page.GetByText("Je opname is nog bezig.")).ToBeVisibleAsync();
+    }
+
     /// <summary>De app maakte een tijd trainingsplannen. Wat toen is ingepland, blijft bruikbaar en kan in een keer weg.</summary>
     [Fact]
     public async Task Runs_from_an_old_training_plan_still_work_and_can_be_removed()
@@ -230,6 +302,10 @@ public sealed partial class AppTests
         let walker = null;
         navigator.geolocation.watchPosition = listener => { walker = listener; report(listener); return 1; };
         navigator.geolocation.clearWatch = () => { walker = null; };
+        window.skip = (seconds, speed) => {
+          place.latitude += seconds * speed / 111_195;
+          place.at += seconds * 1000;
+        };
         window.walk = async (seconds, speed) => {
           for (let i = 0; i < seconds; i++) {
             place.speed = speed;
@@ -240,6 +316,15 @@ public sealed partial class AppTests
           }
         };
         """);
+
+    /// <summary>Of de app het hele scherm vult. Niet elke browser kan dat.</summary>
+    private async Task ExpectFilledAsync(bool isFilled)
+    {
+        if (await _page.EvaluateAsync<bool>("document.fullscreenEnabled === true"))
+        {
+            await Expect(_page.Locator("html:fullscreen")).ToHaveCountAsync(isFilled ? 1 : 0);
+        }
+    }
 
     private async Task WalkAsync(int seconds, double metersPerSecond) =>
         await _page.EvaluateAsync(string.Create(CultureInfo.InvariantCulture, $"window.walk({seconds}, {metersPerSecond})"));

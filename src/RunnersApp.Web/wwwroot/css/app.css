@@ -403,6 +403,35 @@ main:has(> .run) { padding: calc(.75rem + env(safe-area-inset-top)) .75rem 0; --
   border-top: 1px solid var(--line);
 }
 .runbar .button { flex: 1; min-height: 72px; padding-inline: 1rem; font-size: 1.3rem; }
+.runbar:has(:nth-child(3)) .button { padding-inline: .4rem; font-size: 1.15rem; line-height: 1.2; }
+/* Omlaag vegen op een telefoon laadt de app anders opnieuw, en dan stopt de opname. */
+html:has(.run, .pocket) { overscroll-behavior: none; }
+
+/* In een broekzak: alles zwart en alleen een knop die je lang ingedrukt houdt. Een foutmelding van Blazor komt er wel overheen. */
+.pocket {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: #000;
+  color: #a8a8a8;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.pocket:focus { outline: none; }
+.pocket .clock { font-size: clamp(2.6rem, 14vw, 4rem); }
+.pocket > p:not(.clock) { max-width: 20rem; }
+.pocket .hold { min-width: 12rem; min-height: 88px; margin-top: 2rem; background: #000; border-color: #6b6b6b; color: #d6d6d6; touch-action: none; }
+.pocket .hold::before { background: #1b64be; }
+main:has(> .pocket) > :not(.pocket) { visibility: hidden; }
 
 /* De knop loopt vol zolang je hem ingedrukt houdt (device.js). */
 .hold { position: relative; flex-direction: column; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -410,6 +439,7 @@ main:has(> .run) { padding: calc(.75rem + env(safe-area-inset-top)) .75rem 0; --
 .hold small { font-size: .85rem; font-weight: 500; }
 .hold::before { content: ""; position: absolute; inset: 0; background: var(--danger); scale: 0 1; transform-origin: left; }
 .hold.holding::before { scale: 1 1; transition: scale .7s linear; }
+.hold[data-hold="1500"].holding::before { transition-duration: 1.5s; }
 .hold.refused small { font-size: 1.05rem; font-weight: 700; text-decoration: underline; }
 
 /* Alleen voor wie het scherm laat voorlezen. */
@@ -436,7 +466,7 @@ main:has(> .run) { padding: calc(.75rem + env(safe-area-inset-top)) .75rem 0; --
 }
 body:has(.startbar) :is(.banner, #blazor-error-ui) { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
 /* Een nieuwe versie kan wachten tot na de loop. */
-body:has(.run) .banner { display: none; }
+body:has(.run, .pocket) .banner { display: none; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .banner span { flex: 1; min-width: 10rem; }
 #blazor-error-ui { display: none; border-color: var(--danger); }

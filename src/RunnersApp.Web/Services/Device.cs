@@ -61,6 +61,12 @@ public sealed class Device(IJSRuntime js)
     public async Task KeepAwakeAsync(DotNetObjectReference<RecordingSession> listener) =>
         await (await _module.Value).InvokeVoidAsync("keepAwake", listener);
 
+    /// <summary>
+    /// Vult onderweg het hele scherm en zet de terugknop uit. Een browser vult het scherm alleen vanuit een tik; valt het
+    /// weg, dan doet de volgende tik het weer.
+    /// </summary>
+    public async Task SetUnderwayAsync(bool isUnderway) => await (await _module.Value).InvokeVoidAsync("setUnderway", isUnderway);
+
     /// <summary>Stopt de GPS en laat het scherm weer uitgaan.</summary>
     public async Task StopWatchingAsync() => await (await _module.Value).InvokeVoidAsync("stopWatching");
 

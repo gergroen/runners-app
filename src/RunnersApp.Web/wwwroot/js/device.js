@@ -75,7 +75,6 @@ export async function released() {
 
 // Een knop om ingedrukt te houden (HoldButton.razor): een mouw of een regendruppel zet zo de loop niet stil. Een klik
 // zonder vinger of muis, van een toetsenbord of een voorleesprogramma, telt wel meteen.
-const holdTime = 700;
 let holding = null;
 let swallowUntil = 0;
 
@@ -106,15 +105,27 @@ document.addEventListener('pointerdown', event => {
         swallowUntil = Infinity;
         navigator.vibrate?.(60);
         button.click();
-      }, holdTime)
+      }, Number(button.dataset.hold))
     };
+  }
+}, true);
+
+function refuseHolding() {
+  holding?.button.classList.add('refused');
+  stopHolding();
+}
+
+// In een broekzak wrijft er van alles over het scherm; een vinger blijft op de knop.
+document.addEventListener('pointermove', event => {
+  const { left, right, top, bottom } = holding?.button.closest('.pocket') ? holding.button.getBoundingClientRect() : {};
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+    refuseHolding();
   }
 }, true);
 
 for (const name of ['pointerup', 'pointercancel']) {
   document.addEventListener(name, () => {
-    holding?.button.classList.add('refused');
-    stopHolding();
+    refuseHolding();
     if (swallowUntil === Infinity) {
       swallowUntil = performance.now() + 100;
     }
@@ -208,6 +219,43 @@ export async function keepAwake(listener) {
   screenListener = listener;
   document.addEventListener('visibilitychange', holdScreen);
   await holdScreen();
+}
+
+// Onderweg vult de loop het hele scherm en doet de terugknop niets: zo raakt hij niet per ongeluk uit beeld.
+let underway = false;
+let backCatcher = null;
+
+function fillScreen(event) {
+  // Vullen kan alleen vanuit een tik, en die is daarna op. Een groep uitnodigen (onder de kaart) heeft hem zelf nodig.
+  if (underway && !document.fullscreenElement && navigator.userActivation?.isActive !== false && !event?.target.closest?.('.beyond')) {
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { });
+  }
+}
+
+// Android geeft de terugknop eerst aan een CloseWatcher. Die vangt hem een keer; daarna staat de volgende klaar.
+// Browsers die dit niet kennen gaan terug in de geschiedenis, en dat houdt NavigationLock in Record.razor tegen.
+function catchBack() {
+  backCatcher = underway && window.CloseWatcher ? new CloseWatcher() : null;
+  backCatcher?.addEventListener('close', () => {
+    // Laat zien hoe het wel moet.
+    document.querySelector('.hold')?.classList.add('refused');
+    catchBack();
+  });
+}
+
+export function setUnderway(on) {
+  underway = on;
+  backCatcher?.destroy();
+  catchBack();
+  if (on) {
+    document.addEventListener('pointerup', fillScreen, true);
+    fillScreen();
+  } else {
+    document.removeEventListener('pointerup', fillScreen, true);
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => { });
+    }
+  }
 }
 
 export const getPosition = () => new Promise(resolve => {

@@ -9,6 +9,12 @@ public enum RecorderState
     Paused,
 }
 
+/// <summary>Wat er onderweg niet gemeten is, bijvoorbeeld omdat de telefoon op slot ging.</summary>
+/// <param name="Time">Hoe lang de GPS in totaal zweeg.</param>
+/// <param name="Meters">Hoeveel het spoor daar in een rechte lijn oversloeg.</param>
+/// <param name="NoticedAt">Wanneer de GPS voor het laatst terugkwam.</param>
+public sealed record MissedStretch(TimeSpan Time, double Meters, DateTimeOffset NoticedAt);
+
 /// <summary>Zet ruwe GPS-metingen om in een spoor en filtert onbruikbare metingen eruit.</summary>
 public sealed class RunRecorder
 {
@@ -21,6 +27,10 @@ public sealed class RunRecorder
 
     /// <summary>Het laatste stukje voor een pauze telt al mee vanaf deze afstand.</summary>
     private const double MinLastStepMeters = 3;
+
+    // Twee punten liggen gewoon hooguit een paar stappen uit elkaar, ook na een stoplicht. Dit is dus een gat.
+    private static readonly TimeSpan MinGap = TimeSpan.FromSeconds(30);
+    private const double MinGapMeters = 100;
 
     private static readonly TimeSpan PaceWindow = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MinPaceWindow = TimeSpan.FromSeconds(10);
@@ -63,6 +73,9 @@ public sealed class RunRecorder
 
     /// <summary>Nauwkeurigheid van de laatste meting in meters, ook als die is afgekeurd.</summary>
     public double? LastAccuracyMeters { get; private set; }
+
+    /// <summary>De stukken waarin de GPS zweeg, of <c>null</c> als die er niet waren.</summary>
+    public MissedStretch? Missed { get; private set; }
 
     public void Start(DateTimeOffset now)
     {
@@ -169,7 +182,12 @@ public sealed class RunRecorder
     public static RunRecorder Restore(Track track, TimeSpan active, bool autoPause = false)
     {
         var recorder = new RunRecorder { _distance = track.DistanceMeters, _active = active, State = RecorderState.Paused, AutoPause = autoPause };
-        recorder._points.AddRange(track.Points);
+        foreach (var point in track.Points)
+        {
+            recorder.NoteGap(point, DateTimeOffset.MinValue);
+            recorder._points.Add(point);
+        }
+
         var total = TimeSpan.Zero;
         foreach (var split in track.Splits().Where(s => s.Number * 1000 <= track.DistanceMeters))
         {
@@ -182,6 +200,7 @@ public sealed class RunRecorder
 
     private void Append(TrackPoint point, DateTimeOffset now)
     {
+        NoteGap(point, now);
         if (_points.Count > 0 && !point.StartsSegment)
         {
             var meters = Geo.Distance(_points[^1], point);
@@ -198,6 +217,20 @@ public sealed class RunRecorder
 
         _points.Add(point);
         (_startSegment, _pending, _lastPointAt) = (false, null, now);
+    }
+
+    private void NoteGap(TrackPoint next, DateTimeOffset now)
+    {
+        if (_points.Count == 0 || next.StartsSegment || next.Time - _points[^1].Time is not { } time || time < MinGap)
+        {
+            return;
+        }
+
+        var meters = Geo.Distance(_points[^1], next);
+        if (meters >= MinGapMeters)
+        {
+            Missed = new MissedStretch((Missed?.Time ?? TimeSpan.Zero) + time, (Missed?.Meters ?? 0) + meters, now);
+        }
     }
 
     /// <summary>De loper is gestopt of vertrokken; dat blijkt altijd pas een paar tellen later.</summary>

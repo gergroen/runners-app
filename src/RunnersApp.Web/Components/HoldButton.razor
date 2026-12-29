@@ -1,5 +1,5 @@
 @* Een knop om ingedrukt te houden, zodat hij onderweg niet per ongeluk afgaat. Het wachten zit in device.js. *@
-<button class="button big hold" type="button" data-hold @onclick="Held">
+<button class="button big hold" type="button" data-hold="@Milliseconds" @onclick="Held">
     <span>@ChildContent</span>
     <small>ingedrukt houden</small>
 </button>
@@ -8,4 +8,7 @@
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
 
     [Parameter, EditorRequired] public EventCallback Held { get; set; }
+
+    /// <summary>Hoe lang; app.css laat de knop in dezelfde tijd vollopen.</summary>
+    [Parameter] public int Milliseconds { get; set; } = 700;
 }

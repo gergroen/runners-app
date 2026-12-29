@@ -182,6 +182,35 @@ public class RunRecorderTests
     }
 
     [Fact]
+    public void Notices_a_stretch_without_gps()
+    {
+        var recorder = new RunRecorder();
+        recorder.Start(Start);
+        var meters = Run(recorder, 0, 0, 60, pace: 3, withSpeed: true);
+
+        // Een minuut voor het stoplicht is geen gat, en een tunneltje ook niet.
+        meters = Run(recorder, meters, 60, 60, pace: 0, withSpeed: true);
+        meters = Run(recorder, meters, 120, 30, pace: 3, withSpeed: true);
+        meters = Run(recorder, meters + 60, 170, 30, pace: 3, withSpeed: true);
+        Assert.Null(recorder.Missed);
+
+        // De telefoon ging op slot en kwam pas na drie minuten weer uit de zak.
+        meters = Run(recorder, meters + 540, 380, 30, pace: 3, withSpeed: true);
+        Assert.NotNull(recorder.Missed);
+        Assert.InRange(recorder.Missed.Time.TotalSeconds, 180, 186);
+        Assert.InRange(recorder.Missed.Meters, 530, 555);
+        Assert.InRange(recorder.Missed.NoticedAt, Start.AddSeconds(380), Start.AddSeconds(383));
+
+        // Wat je tijdens een pauze loopt, hoort niet bij de loop en is dus ook niet gemist.
+        recorder.Pause(Start.AddSeconds(410));
+        var restored = RunRecorder.Restore(recorder.ToTrack(), recorder.ActiveTime(Start.AddSeconds(410)));
+        Assert.Equal((recorder.Missed.Time, recorder.Missed.Meters), (restored.Missed?.Time, restored.Missed?.Meters));
+        restored.Start(Start.AddSeconds(900));
+        Run(restored, meters + 1000, 900, 30, pace: 3, withSpeed: true);
+        Assert.Equal(recorder.Missed.Time, restored.Missed?.Time);
+    }
+
+    [Fact]
     public void Restored_recording_continues_as_a_new_segment()
     {
         var recorder = new RunRecorder();
